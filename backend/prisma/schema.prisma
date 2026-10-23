@@ -136,6 +136,7 @@ model Organization {
   integrations       Integration[]
   statusPages        StatusPage[]
   incidents          Incident[]
+  oncallSchedules    OnCallSchedule[]
 
   @@map("organizations")
 }
@@ -152,7 +153,9 @@ model User {
   phoneNumber          String?   @db.VarChar(20)
   timezone             String    @default("UTC") @db.VarChar(50)
   isActive             Boolean   @default(true)
+  isEmailVerified      Boolean   @default(false)
   lastLoginAt          DateTime?
+  tokenVersion         Int       @default(0)
   lastActiveAt         DateTime?
   notificationSettings Json?     @default("{}")
   onboardingCompleted  Boolean   @default(false)
@@ -168,15 +171,70 @@ model User {
   ticketMessages         TicketMessage[]
   notificationPreference NotificationPreference?
   notifications          Notification[]
+  refreshTokens          RefreshToken[]
+  verificationTokens     VerificationToken[]
+  passwordResetTokens    PasswordResetToken[]
   createdContacts        Contact[]
   acknowledgedIncidents  Incident[]              @relation("IncidentAcknowledger")
   resolvedIncidents      Incident[]              @relation("IncidentResolver")
   incidentTimelineEvents IncidentTimelineEvent[]
+  oncallMembers          OnCallMember[]
+  oncallShifts           OnCallShift[]
 
   @@index([orgId])
   @@index([email])
   @@index([orgId, role])
   @@map("users")
+}
+
+/// Refresh token stored for rotation and revocation
+model RefreshToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  tokenHash  String   @unique @db.VarChar(255)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+/// Email verification token (sent after signup)
+model VerificationToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  token      String   @unique @db.VarChar(255)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("verification_tokens")
+}
+
+/// Password reset token (sent via forgot-password flow)
+model PasswordResetToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  token      String   @unique @db.VarChar(255)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("password_reset_tokens")
 }
 
 /// Team member invitation with magic link token
@@ -563,4 +621,74 @@ model StatusSubscriber {
 
   @@index([statusPageId, email])
   @@map("status_subscribers")
+}
+
+/// On-Call Schedules
+model OnCallSchedule {
+  id               String             @id @default(uuid()) @db.Uuid
+  orgId            String             @db.Uuid
+  name             String             @db.VarChar(255)
+  description      String?            @db.Text
+  timezone         String             @default("UTC")
+  rotationType     String             @default("weekly") // daily, weekly, custom
+  handoffTime      String             @default("09:00")  // HH:mm format
+  handoffDay       Int                @default(1)        // 0=Sun, 1=Mon, etc.
+  active           Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  organization     Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  members          OnCallMember[]
+  shifts           OnCallShift[]
+  escalationRules  EscalationRule[]
+
+  @@index([orgId, active])
+  @@map("oncall_schedules")
+}
+
+/// On-Call Schedule Members (Users in rotation)
+model OnCallMember {
+  id           String         @id @default(uuid()) @db.Uuid
+  scheduleId   String         @db.Uuid
+  userId       String         @db.Uuid
+  order        Int            @default(0) // Rotation order
+  createdAt    DateTime       @default(now())
+
+  schedule     OnCallSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, userId])
+  @@map("oncall_members")
+}
+
+/// On-Call Shifts (Computed/current assignments)
+model OnCallShift {
+  id           String         @id @default(uuid()) @db.Uuid
+  scheduleId   String         @db.Uuid
+  userId       String         @db.Uuid
+  startAt      DateTime
+  endAt        DateTime
+  createdAt    DateTime       @default(now())
+
+  schedule     OnCallSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, startAt])
+  @@index([userId, startAt])
+  @@map("oncall_shifts")
+}
+
+/// Escalation Rules per Schedule
+model EscalationRule {
+  id           String         @id @default(uuid()) @db.Uuid
+  scheduleId   String         @db.Uuid
+  level        Int            // 1, 2, 3...
+  delayMinutes Int            @default(0)
+  channels     String[]       @default(["push"]) // push, sms, email, phone, slack, pagerduty
+  createdAt    DateTime       @default(now())
+
+  schedule     OnCallSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, level])
+  @@map("escalation_rules")
 }

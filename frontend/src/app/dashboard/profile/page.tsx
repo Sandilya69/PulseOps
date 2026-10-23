@@ -131,10 +131,9 @@ export default function ProfilePage() {
         phoneNumber: profile.phoneNumber,
         timezone: profile.timezone,
       });
-      // Update auth store
+      // Update the in-memory profile; session tokens stay in httpOnly cookies.
       useAuthStore.getState().login(
         { ...user!, name: profile.name, avatarUrl: profile.avatarUrl },
-        useAuthStore.getState().tokens!,
         useAuthStore.getState().organization!
       );
       alert("Profile updated successfully!");

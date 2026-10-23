@@ -34,10 +34,11 @@ export async function authenticateToken(
   next: NextFunction
 ): Promise<void> {
   try {
+    // Read access token from httpOnly cookie (primary) or Authorization header (fallback for API clients)
+    const cookieToken = req.cookies?.accessToken;
     const authHeader = req.headers.authorization;
-    const token = authHeader?.startsWith('Bearer ')
-      ? authHeader.slice(7)
-      : null;
+    const headerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    const token = cookieToken || headerToken;
 
     if (!token) {
       throw ApiError.unauthorized('Access token is required');
@@ -57,6 +58,7 @@ export async function authenticateToken(
         email: true,
         name: true,
         role: true,
+        tokenVersion: true,
         isActive: true,
       },
     });
@@ -67,6 +69,10 @@ export async function authenticateToken(
 
     if (!user.isActive) {
       throw ApiError.forbidden('Account is deactivated. Contact your admin.');
+    }
+
+    if (decoded.tokenVersion !== user.tokenVersion) {
+      throw ApiError.unauthorized('Session has been revoked. Please sign in again.');
     }
 
     // Update last active timestamp (fire-and-forget)

@@ -66,6 +66,15 @@ export function errorHandler(
     return;
   }
 
+  // Body-parser JSON parse errors (malformed JSON in request body)
+  if (err.type === 'entity.parse.failed' || err.status === 400 || err.statusCode === 400) {
+    res.status(400).json({
+      success: false,
+      message: 'Invalid JSON in request body',
+    });
+    return;
+  }
+
   // Prisma known errors
   if (err.name === 'PrismaClientKnownRequestError') {
     const prismaErr = err as any;

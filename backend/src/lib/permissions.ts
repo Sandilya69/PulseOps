@@ -12,6 +12,15 @@ export type Permission =
   | 'api.update'
   | 'api.delete'
   | 'api.view'
+  // Alert Management
+  | 'alert.view'
+  | 'alert.acknowledge'
+  | 'alert.resolve'
+  // OnCall Management
+  | 'oncall.view'
+  | 'oncall.create'
+  | 'oncall.update'
+  | 'oncall.delete'
   // Incident Management
   | 'incident.create'
   | 'incident.acknowledge'
@@ -65,6 +74,17 @@ const permissionMap: Record<Permission, UserRole[]> = {
   'api.update':   ['owner', 'admin', 'member'],
   'api.delete':   ['owner', 'admin'],
   'api.view':     ['owner', 'admin', 'member', 'viewer', 'on_call_engineer'],
+
+  // ── Alert Management ──
+  'alert.view':        ['owner', 'admin', 'member', 'viewer', 'on_call_engineer'],
+  'alert.acknowledge': ['owner', 'admin', 'member', 'on_call_engineer'],
+  'alert.resolve':     ['owner', 'admin', 'member', 'on_call_engineer'],
+
+  // ── OnCall Management ──
+  'oncall.view':        ['owner', 'admin', 'member', 'viewer', 'on_call_engineer'],
+  'oncall.create':      ['owner', 'admin'],
+  'oncall.update':      ['owner', 'admin'],
+  'oncall.delete':      ['owner', 'admin'],
 
   // ── Incident Management ──
   'incident.create':       ['owner', 'admin', 'member', 'on_call_engineer'],

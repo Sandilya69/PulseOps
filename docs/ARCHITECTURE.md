@@ -621,7 +621,7 @@ Local Machine
 
 ```env
 # Backend
-DATABASE_URL="postgresql://user:pass@host:5432/db?sslmode=require"
+DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE"
 REDIS_URL="redis://user:pass@host:6379"
 JWT_ACCESS_SECRET="32+ char random string"
 JWT_REFRESH_SECRET="32+ char random string"

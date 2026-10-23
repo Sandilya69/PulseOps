@@ -115,16 +115,7 @@ export default function DashboardLayout({
   if (!isAuthenticated || !user) return null;
 
   return (
-    <div className="flex h-screen w-full bg-[#0c0f1d] overflow-hidden text-white font-sans selection:bg-[#ff4b1f]/20">
-      {/* Background Dots Pattern */}
-      <div
-        className="fixed inset-0 pointer-events-none opacity-30 z-0"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 2c0-1.1.9-2 2-2s2 .9 2 2-.9 2-2 2-2-.9-2-2z' fill='%2322d3ee' fill-opacity='1' fill-rule='evenodd'/%3E%3C/svg%3E")`,
-          backgroundSize: '40px 40px'
-        }}
-      />
-
+    <div className="dashboard-theme flex h-screen w-full overflow-hidden bg-[#f3efe7] text-[#25231f] font-sans selection:bg-[#6d2638]/15">
       {/* Sidebar */}
       <aside
         className={cn(
@@ -133,13 +124,13 @@ export default function DashboardLayout({
         )}
       >
         {/* Logo & Org Selector */}
-        <div className={cn("p-4 border-b border-[#1e293b] flex flex-col gap-4", sidebarOpen ? "" : "items-center")}>
+        <div className={cn("p-4 border-b border-[#39342f] flex flex-col gap-4", sidebarOpen ? "" : "items-center")}>
           <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-[#ff4b1f] to-[#06b6d4] rounded-lg flex items-center justify-center">
+            <div className="w-8 h-8 bg-[#6d2638] rounded-lg flex items-center justify-center">
               <Activity className="w-5 h-5 text-white" />
             </div>
             {sidebarOpen && (
-              <span className="text-xl font-bold bg-gradient-to-r from-[#ff4b1f] to-[#06b6d4] bg-clip-text text-transparent">
+              <span className="text-xl font-semibold text-[#f3efe7]">
                 PulseOps
               </span>
             )}
@@ -147,7 +138,7 @@ export default function DashboardLayout({
 
           {sidebarOpen && (
             <div className="relative">
-              <button className="w-full flex items-center justify-between px-3 py-2 text-sm bg-[#1e293b]/50 rounded-lg border border-[#334155] hover:border-[#06b6d4]/50 transition-colors">
+              <button className="w-full flex items-center justify-between px-3 py-2 text-sm bg-white/5 rounded-lg border border-white/10 hover:border-[#a88958]/60 transition-colors">
                 <span className="truncate font-medium">{organization?.name || "My Organization"}</span>
                 <ChevronDown className="w-4 h-4 text-[#64748b] shrink-0" />
               </button>
@@ -160,7 +151,7 @@ export default function DashboardLayout({
           {navigationGroups.map((group) => (
             <div key={group.label} className="mb-6">
               {sidebarOpen && (
-                <h3 className="px-3 text-xs font-semibold text-[#64748b] uppercase tracking-wider mb-2">
+                <h3 className="px-3 text-xs font-semibold text-[#aaa196] uppercase tracking-wider mb-2">
                   {group.label}
                 </h3>
               )}
@@ -174,8 +165,8 @@ export default function DashboardLayout({
                         className={cn(
                           "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 relative overflow-hidden",
                           isActive
-                            ? "bg-gradient-to-r from-[#ff4b1f]/20 to-[#06b6d4]/20 text-white border border-[#ff4b1f]/30 shadow-[0_0_20px_rgba(255,75,31,0.1)]"
-                            : "text-[#94a3b8] hover:text-white hover:bg-[#1e293b]/50",
+                            ? "bg-[#6d2638] text-white border border-[#8a4354] shadow-sm"
+                            : "text-[#d0c9bf] hover:text-white hover:bg-white/5",
                           !sidebarOpen && "justify-center px-0"
                         )}
                         title={sidebarOpen ? undefined : item.name}
@@ -183,7 +174,7 @@ export default function DashboardLayout({
                         <item.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
                         {sidebarOpen && <span>{item.name}</span>}
                         {isActive && sidebarOpen && (
-                          <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-[#ff4b1f] to-[#06b6d4]" />
+                          <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#a88958]" />
                         )}
                       </Link>
                     </li>
@@ -195,20 +186,20 @@ export default function DashboardLayout({
         </nav>
 
         {/* User Menu & Toggle */}
-        <div className="p-3 border-t border-[#1e293b]">
+        <div className="p-3 border-t border-[#39342f]">
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className={cn(
               "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors w-full",
               sidebarOpen
-                ? "text-[#94a3b8] hover:text-white hover:bg-[#1e293b]/50 justify-start"
-                : "text-[#64748b] hover:text-white hover:bg-[#1e293b]/50 justify-center mx-auto"
+                ? "text-[#d0c9bf] hover:text-white hover:bg-white/5 justify-start"
+                : "text-[#aaa196] hover:text-white hover:bg-white/5 justify-center mx-auto"
             )}
             aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
           >
             {sidebarOpen ? (
               <>
-                <div className="w-8 h-8 bg-gradient-to-br from-[#ff4b1f] to-[#06b6d4] rounded-full flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 bg-[#6d2638] rounded-full flex items-center justify-center shrink-0">
                   {user.avatarUrl ? (
                     <img src={user.avatarUrl} alt="" className="w-full h-full rounded-full" />
                   ) : (
@@ -219,7 +210,7 @@ export default function DashboardLayout({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="truncate font-medium">{user.name}</p>
-                  <p className="truncate text-xs text-[#64748b] capitalize">{user.role}</p>
+                  <p className="truncate text-xs text-[#aaa196] capitalize">{user.role}</p>
                 </div>
                 <ChevronLeft className="w-4 h-4 text-[#64748b]" />
               </>
@@ -232,14 +223,14 @@ export default function DashboardLayout({
             <div className="mt-3 space-y-1">
               <Link
                 href="/dashboard/profile"
-                className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-[#94a3b8] hover:text-white hover:bg-[#1e293b]/50 transition-colors"
+                className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-[#625b53] hover:text-[#25231f] hover:bg-black/5 transition-colors"
               >
                 <User className="w-5 h-5" />
                 <span>Profile</span>
               </Link>
               <Link
                 href="/dashboard/notifications"
-                className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-[#94a3b8] hover:text-white hover:bg-[#1e293b]/50 transition-colors"
+                className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-[#625b53] hover:text-[#25231f] hover:bg-black/5 transition-colors"
               >
                 <Bell className="w-5 h-5" />
                 <span>Notifications</span>
@@ -271,20 +262,20 @@ export default function DashboardLayout({
       {/* Main Content */}
       <main
         className={cn(
-          "flex-1 flex flex-col overflow-hidden transition-all duration-300",
+          "dashboard-main flex-1 flex flex-col overflow-hidden transition-all duration-300",
           sidebarOpen ? "lg:ml-64" : "lg:ml-20"
         )}
       >
         {/* Top Bar */}
         <header className={cn(
-          "sticky top-0 z-20 bg-[#0c0f1d]/80 backdrop-blur-xl border-b border-[#1e293b] transition-all duration-300",
+          "sticky top-0 z-20 bg-[#f3efe7]/85 backdrop-blur-xl border-b border-[#ddd5c9] transition-all duration-300",
           sidebarOpen ? "lg:ml-64" : "lg:ml-20"
         )}>
           <div className="flex items-center justify-between h-16 px-4 lg:px-6">
             <div className="flex items-center gap-4">
               <button
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-2 rounded-lg text-[#94a3b8] hover:text-white hover:bg-[#1e293b]/50 transition-colors"
+                className="lg:hidden p-2 rounded-lg text-[#625b53] hover:text-[#25231f] hover:bg-black/5 transition-colors"
                 aria-label="Open menu"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -294,7 +285,7 @@ export default function DashboardLayout({
 
               <button
                 onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="hidden lg:flex p-2 rounded-lg text-[#94a3b8] hover:text-white hover:bg-[#1e293b]/50 transition-colors"
+                className="hidden lg:flex p-2 rounded-lg text-[#625b53] hover:text-[#25231f] hover:bg-black/5 transition-colors"
                 aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
               >
                 {sidebarOpen ? (
@@ -305,9 +296,9 @@ export default function DashboardLayout({
               </button>
 
               {sidebarOpen && (
-                <div className="hidden sm:flex items-center gap-2 bg-[#1e293b]/50 px-3 py-1.5 rounded-full border border-[#334155]">
+                <div className="hidden sm:flex items-center gap-2 bg-white/70 px-3 py-1.5 rounded-full border border-[#ddd5c9]">
                   <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                  <span className="text-xs font-semibold text-green-400">ALL SYSTEMS OPERATIONAL</span>
+                  <span className="text-xs font-semibold text-green-700">ALL SYSTEMS OPERATIONAL</span>
                 </div>
               )}
             </div>
@@ -316,16 +307,16 @@ export default function DashboardLayout({
               {/* Notifications */}
               <Link
                 href="/dashboard/notifications"
-                className="relative p-2 rounded-lg text-[#94a3b8] hover:text-white hover:bg-[#1e293b]/50 transition-colors"
+                className="relative p-2 rounded-lg text-[#625b53] hover:text-[#25231f] hover:bg-black/5 transition-colors"
               >
                 <Bell className="w-5 h-5" />
-                <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#ff4b1f] text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-[#0c0f1d]">3</span>
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#6d2638] text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-[#f3efe7]">3</span>
               </Link>
 
               {/* User Avatar Dropdown */}
               <div className="relative">
-                <button className="flex items-center gap-2 p-1 rounded-lg hover:bg-[#1e293b]/50 transition-colors">
-                  <div className="w-8 h-8 bg-gradient-to-br from-[#ff4b1f] to-[#06b6d4] rounded-full flex items-center justify-center">
+                <button className="flex items-center gap-2 p-1 rounded-lg hover:bg-black/5 transition-colors">
+                  <div className="w-8 h-8 bg-[#6d2638] rounded-full flex items-center justify-center">
                     {user.avatarUrl ? (
                       <img src={user.avatarUrl} alt="" className="w-full h-full rounded-full" />
                     ) : (
@@ -341,7 +332,7 @@ export default function DashboardLayout({
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 overflow-y-auto p-4 lg:p-6">
+        <div className="dashboard-page-content flex-1 overflow-y-auto p-4 lg:p-6">
           <div className="max-w-[1600px] w-full mx-auto">
             {children}
           </div>

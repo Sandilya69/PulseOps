@@ -34,8 +34,13 @@ export function validateWebhookSignature() {
       const sourceId = getParam(req, 'sourceId');
       
       // In production, fetch from database
-      // For now, use env var or default
-      const webhookSecret = process.env.WEBHOOK_HMAC_SECRET || 'dev-webhook-secret';
+      const webhookSecret = process.env.WEBHOOK_HMAC_SECRET;
+
+      if (!webhookSecret) {
+        throw new Error(
+          'FATAL: WEBHOOK_HMAC_SECRET must be set in environment variables.'
+        );
+      }
       
       const signature = req.headers['x-signature'] as string
         || req.headers['x-datadog-signature'] as string

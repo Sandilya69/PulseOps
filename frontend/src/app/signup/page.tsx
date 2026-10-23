@@ -22,6 +22,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { api } from "@/lib/axios";
+import { createGithubOAuthState } from "@/lib/githubOAuthState";
 
 // Step 1 Schema
 const detailsSchema = z.object({
@@ -29,7 +30,7 @@ const detailsSchema = z.object({
   email: z.string().email("Invalid email"),
   phone: z.string().min(10, "Valid phone required"),
   gender: z.enum(["male", "female", "other"]),
-  password: z.string().min(6, "Password required")
+  password: z.string().min(8, "Password must be at least 8 characters")
 });
 
 export default function SignupPage() {
@@ -69,12 +70,13 @@ export default function SignupPage() {
   const handleGoogleLogin = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
       try {
-        const response = await api.post("/auth/google", { accessToken: tokenResponse.access_token });
+        const response = await api.post("/auth/google", {
+          accessToken: tokenResponse.access_token,
+        });
         if (response.data.success) {
           toast.success("Google signup complete");
           login(
             response.data.data.user,
-            response.data.data.tokens,
             response.data.data.organization
           );
           router.push("/dashboard");
@@ -93,7 +95,10 @@ export default function SignupPage() {
       return;
     }
     const redirectUri = typeof window !== 'undefined' ? `${window.location.origin}/auth/github/callback` : '';
-    window.location.href = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&scope=user:email`;
+    const state = createGithubOAuthState();
+    const authorizationUrl = new URL('https://github.com/login/oauth/authorize');
+    authorizationUrl.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, scope: 'user:email', state }).toString();
+    window.location.assign(authorizationUrl.toString());
   };
 
   // Step 2 -> 3

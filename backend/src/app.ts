@@ -1,13 +1,18 @@
 // ============================================
 // PulseOps CRM - Express Application Setup
 // ============================================
+// Copyright (c) 2026 PulseOps. All rights reserved.
+// Proprietary and confidential - Do not copy or redistribute
+// ============================================
 
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
 import swaggerUi from 'swagger-ui-express';
+import rateLimit from 'express-rate-limit';
 
 import { errorHandler } from './middleware/errorHandler.middleware';
 import { notFoundHandler } from './middleware/errorHandler.middleware';
@@ -26,37 +31,45 @@ import contactRoutes from './routes/contact.routes';
 import incidentRoutes from './routes/incident.routes';
 import monitoredApiRoutes from './routes/monitoredApi.routes';
 import alertRuleRoutes from './routes/alertRule.routes';
+import alertsRoutes from './routes/alerts.routes';
+import oncallRoutes from './routes/oncall.routes';
 import webhookRoutes from './routes/webhook.routes';
 
 // Import OpenAPI schemas
 import './routes/schemas/auth.openapi';
 import './routes/schemas/organization.openapi';
-import './routes/schemas/user.openapi';
-import './routes/schemas/invitation.openapi';
-import './routes/schemas/ticket.openapi';
-import './routes/schemas/activityLog.openapi';
-import './routes/schemas/notification.openapi';
-import './routes/schemas/contact.openapi';
-import './routes/schemas/incident.openapi';
-import './routes/schemas/monitoredApi.openapi';
-import './routes/schemas/alertRule.openapi';
-import './routes/schemas/webhook.openapi';
 
 dotenv.config();
 
 const app = express();
 
+// Trust proxy (required for correct client IP detection behind Nginx)
+app.set('trust proxy', 1);
+
 // ── Global Middleware ──
 app.use(helmet());
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+  origin: process.env.FRONTEND_URL,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
+app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+
+// ── Global API Rate Limiting ──
+// Prevents scraping, brute-force, and DoS across all API endpoints
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: process.env.NODE_ENV === 'production' ? 1000 : 10000, // 1000 requests per 15 min in prod
+  message: { success: false, message: 'Too many requests, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipFailedRequests: false,
+});
+app.use('/api', apiLimiter);
 
 // ── API Documentation ──
 if (process.env.NODE_ENV !== 'production') {
@@ -138,6 +151,8 @@ app.use('/api/organizations', contactRoutes);
 app.use('/api/organizations', incidentRoutes);
 app.use('/api/organizations', monitoredApiRoutes);
 app.use('/api/organizations', alertRuleRoutes);
+app.use('/api/organizations', alertsRoutes);
+app.use('/api/organizations', oncallRoutes);
 app.use('/api', webhookRoutes);
 
 // ── Error Handling ──

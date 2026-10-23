@@ -1,19 +1,29 @@
 "use client";
 
-import { useEffect, Suspense } from "react";
+import { useEffect, Suspense, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/axios";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
+import { consumeGithubOAuthState } from "@/lib/githubOAuthState";
 
 function GithubCallbackHandler() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const login = useAuthStore((state) => state.login);
+  const processed = useRef(false);
 
   useEffect(() => {
+    if (processed.current) return;
+    processed.current = true;
+    const state = searchParams.get("state");
+    if (!consumeGithubOAuthState(state)) {
+      toast.error("GitHub sign-in could not be verified. Please try again.");
+      router.replace("/login");
+      return;
+    }
     const code = searchParams.get("code");
     if (!code) {
       toast.error("GitHub authorization failed.");
@@ -28,7 +38,6 @@ function GithubCallbackHandler() {
           toast.success("GitHub authentication complete");
           login(
             response.data.data.user,
-            response.data.data.tokens,
             response.data.data.organization
           );
           router.push("/dashboard");

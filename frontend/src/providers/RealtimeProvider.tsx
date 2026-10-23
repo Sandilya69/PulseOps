@@ -12,7 +12,7 @@ interface RealtimeContextValue {
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
-  const { organization, tokens } = useAuthStore();
+  const { organization, isAuthenticated } = useAuthStore();
   const [state, setState] = useState<ConnectionState>({
     status: 'disconnected',
     lastConnected: null,
@@ -20,12 +20,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
-    if (!organization?.id || !tokens?.accessToken) {
+    if (!isAuthenticated || !organization?.id) {
       destroyRealtimeClient();
       return;
     }
 
-    const client = getRealtimeClient(organization.id, tokens.accessToken);
+    const client = getRealtimeClient(organization.id);
     
     const unsubscribe = client.onStateChange(setState);
     client.connect().catch(console.error);
@@ -33,10 +33,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     return () => {
       unsubscribe();
     };
-  }, [organization?.id, tokens?.accessToken]);
+  }, [organization?.id, isAuthenticated]);
 
   function subscribe<T>(type: EventType, handler: (event: RealtimeEvent<T>) => void): () => void {
-    const client = getRealtimeClient(organization!.id, tokens!.accessToken);
+    if (!organization?.id || !isAuthenticated) return () => {};
+    const client = getRealtimeClient(organization.id);
     return client.subscribe(type, handler);
   }
 

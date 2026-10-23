@@ -1,5 +1,8 @@
 "use client";
 
+// Copyright (c) 2026 PulseOps. All rights reserved.
+// Proprietary and confidential - Do not copy or redistribute
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -23,6 +26,7 @@ import {
 } from "@/components/ui/form";
 import { api } from "@/lib/axios";
 import { useAuthStore } from "@/store/authStore";
+import { createGithubOAuthState } from "@/lib/githubOAuthState";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Invalid email" }),
@@ -57,7 +61,6 @@ export default function LoginPage() {
         toast.success("Welcome back!");
         login(
           response.data.data.user,
-          response.data.data.tokens,
           response.data.data.organization
         );
         router.push("/dashboard");
@@ -73,12 +76,13 @@ export default function LoginPage() {
   const handleGoogleLogin = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
       try {
-        const response = await api.post("/auth/google", { accessToken: tokenResponse.access_token });
+        const response = await api.post("/auth/google", {
+          accessToken: tokenResponse.access_token,
+        });
         if (response.data.success) {
           toast.success("Google login complete");
           login(
             response.data.data.user,
-            response.data.data.tokens,
             response.data.data.organization
           );
           router.push("/dashboard");
@@ -97,7 +101,10 @@ export default function LoginPage() {
       return;
     }
     const redirectUri = typeof window !== 'undefined' ? `${window.location.origin}/auth/github/callback` : '';
-    window.location.href = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&scope=user:email`;
+    const state = createGithubOAuthState();
+    const authorizationUrl = new URL('https://github.com/login/oauth/authorize');
+    authorizationUrl.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, scope: 'user:email', state }).toString();
+    window.location.assign(authorizationUrl.toString());
   };
 
   return (
@@ -178,7 +185,7 @@ export default function LoginPage() {
             </div>
 
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
                 <FormField
                   control={form.control}
                   name="email"

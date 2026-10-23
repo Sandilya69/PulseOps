@@ -1,11 +1,23 @@
+// Copyright (c) 2026 PulseOps. All rights reserved.
+// Proprietary and confidential - Do not copy or redistribute
+
 import axios from 'axios';
 
+const apiBaseURL = process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === 'development' ? 'http://localhost:5000/api' : '/api');
+
 // Create a globally configured Axios instance
+// Tokens are stored in httpOnly cookies (set by backend on login/refresh).
+// The browser sends them automatically with every request — no manual header needed.
 export const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api',
+  // Never send production credentials to a localhost HTTP service if the
+  // deployment API URL is missing. Production can use an explicit URL or a
+  // same-origin /api reverse proxy.
+  baseURL: apiBaseURL,
   headers: {
     'Content-Type': 'application/json',
   },
+  withCredentials: true, // send cookies cross-origin
 });
 
 let isRefreshing = false;
@@ -25,25 +37,6 @@ const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue = [];
 };
 
-// Request Interceptor: Automatically attach the JWT token to every request
-api.interceptors.request.use((config) => {
-  if (typeof window !== 'undefined') {
-    const storedAuth = localStorage.getItem('auth-storage');
-    if (storedAuth) {
-      try {
-        const parsed = JSON.parse(storedAuth);
-        const token = parsed?.state?.tokens?.accessToken;
-        if (token && config.headers) {
-          config.headers.Authorization = `Bearer ${token}`;
-        }
-      } catch (error) {
-        console.error("Failed to parse auth token", error);
-      }
-    }
-  }
-  return config;
-});
-
 // Response Interceptor: Handle 401 with automatic token refresh
 api.interceptors.response.use(
   (response) => response,
@@ -56,8 +49,7 @@ api.interceptors.response.use(
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
-          .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
+          .then(() => {
             return api(originalRequest);
           })
           .catch((err) => Promise.reject(err));
@@ -67,40 +59,28 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const storedAuth = localStorage.getItem('auth-storage');
-        const refreshToken = storedAuth ? JSON.parse(storedAuth).state?.tokens?.refreshToken : null;
-
-        if (!refreshToken) {
-          throw new Error('No refresh token available');
-        }
-
+        // Call backend refresh endpoint — backend reads refreshToken from httpOnly cookie
+        // and sets a new accessToken httpOnly cookie
         const response = await axios.post(
-          `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/auth/refresh`,
-          { refreshToken },
-          { headers: { 'Content-Type': 'application/json' } }
+          `${apiBaseURL.replace(/\/$/, '')}/auth/refresh`,
+          {},
+          { headers: { 'Content-Type': 'application/json' }, withCredentials: true }
         );
 
-        const { accessToken, refreshToken: newRefreshToken } = response.data.data;
-
-        // Update stored tokens
-        if (storedAuth) {
-          const parsed = JSON.parse(storedAuth);
-          parsed.state.tokens = { accessToken, refreshToken: newRefreshToken };
-          localStorage.setItem('auth-storage', JSON.stringify(parsed));
+        if (response.data.success) {
+          // Process queued requests — browser will send new accessToken cookie automatically
+          processQueue(null, 'refreshed');
+          return api(originalRequest);
         }
 
-        // Process queued requests
-        processQueue(null, accessToken);
-
-        // Retry original request
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-        return api(originalRequest);
+        throw new Error('Refresh failed');
       } catch (refreshError) {
         processQueue(refreshError, null);
 
         // Clear auth and redirect to login
         if (typeof window !== 'undefined') {
-          localStorage.removeItem('auth-storage');
+          // Tokens are in httpOnly cookies (cleared by backend on logout),
+          // but we also clear local client-side auth state
           if (!window.location.pathname.startsWith('/login')) {
             window.location.href = '/login';
           }
@@ -109,6 +89,18 @@ api.interceptors.response.use(
       } finally {
         isRefreshing = false;
       }
+    }
+
+    // Send failed API responses to the shared error page. Keep 401 in the
+    // refresh/login flow above so authentication errors do not show twice.
+    const status = error.response?.status;
+    if (
+      typeof window !== 'undefined' &&
+      typeof status === 'number' &&
+      status >= 400 &&
+      !window.location.pathname.startsWith('/error')
+    ) {
+      window.location.assign(`/error?status=${status}`);
     }
 
     return Promise.reject(error);

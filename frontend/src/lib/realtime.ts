@@ -34,7 +34,7 @@ class RealtimeClient {
   private ws: WebSocket | null = null;
   private es: EventSource | null = null;
   private url: string;
-  private token: string;
+  private streamUrl: string;
   private orgId: string;
   private handlers = new Map<EventType, Set<EventHandler>>();
   private connectionState: ConnectionState = {
@@ -45,14 +45,17 @@ class RealtimeClient {
   private stateListeners = new Set<(state: ConnectionState) => void>();
   private maxReconnectAttempts = 5;
   private reconnectDelay = 2000;
-  private useSSE = false;
+  private useSSE = true;
   private heartbeatInterval: NodeJS.Timeout | null = null;
 
-  constructor(orgId: string, token: string) {
+  constructor(orgId: string) {
     this.orgId = orgId;
-    this.token = token;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    this.url = `${protocol}//${window.location.host}/api/realtime/ws?orgId=${orgId}&token=${token}`;
+    const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || '/api';
+    const apiBase = new URL(apiBaseUrl, window.location.origin);
+    const basePath = apiBase.pathname.replace(/\/$/, '');
+    this.url = `${protocol}//${apiBase.host}${basePath}/realtime/ws?orgId=${encodeURIComponent(orgId)}`;
+    this.streamUrl = new URL(`${basePath}/realtime/stream`, apiBase.origin).toString() + `?orgId=${encodeURIComponent(orgId)}`;
   }
 
   connect(): Promise<void> {
@@ -112,8 +115,7 @@ class RealtimeClient {
   }
 
   private connectSSE(resolve: () => void, reject: (err: Error) => void) {
-    const sseUrl = this.url.replace('ws:', 'http:').replace('wss:', 'https:').replace('/ws', '/stream');
-    this.es = new EventSource(sseUrl);
+    this.es = new EventSource(this.streamUrl, { withCredentials: true });
     
     this.es.onopen = () => {
       this.connectionState.reconnectAttempts = 0;
@@ -250,9 +252,9 @@ class RealtimeClient {
 
 let realtimeClient: RealtimeClient | null = null;
 
-export function getRealtimeClient(orgId: string, token: string): RealtimeClient {
+export function getRealtimeClient(orgId: string): RealtimeClient {
   if (!realtimeClient) {
-    realtimeClient = new RealtimeClient(orgId, token);
+    realtimeClient = new RealtimeClient(orgId);
   }
   return realtimeClient;
 }

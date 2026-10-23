@@ -1,11 +1,14 @@
 // ============================================
 // PulseOps CRM - Server Entry Point
 // ============================================
+// Copyright (c) 2026 PulseOps. All rights reserved.
+// Proprietary and confidential - Do not copy or redistribute
+// ============================================
 
 import app from './app';
 import prisma from './lib/prisma';
 
-const PORT = process.env.PORT || 5000;
+const PORT = parseInt(process.env.PORT || '5000', 10);
 
 async function main() {
   try {
@@ -13,7 +16,7 @@ async function main() {
     await prisma.$connect();
     console.log('✅ Database connected successfully');
 
-    app.listen(PORT, () => {
+    app.listen(PORT, '0.0.0.0', () => {
       console.log(`
 ╔══════════════════════════════════════════════╗
 ║        🚀 PulseOps CRM Backend             ║

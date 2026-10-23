@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/axios";
+import { Button } from "@/components/ui/button";
 import {
   Loader2,
   AlertCircle,
@@ -18,6 +19,7 @@ import {
   Zap,
   Search,
   Filter,
+  Plus,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -85,6 +87,12 @@ interface PaginatedResponse<T> {
   };
 }
 
+interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+  pagination: PaginatedResponse<T>['pagination'];
+}
+
 const statusColors: Record<IncidentStatus, string> = {
   triggered: "bg-red-500/20 text-red-400 border-red-500/30",
   acknowledged: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
@@ -145,6 +153,12 @@ export default function IncidentsPage() {
   const [isPublicNote, setIsPublicNote] = useState(false);
   const [sendingNote, setSendingNote] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createTitle, setCreateTitle] = useState("");
+  const [createDescription, setCreateDescription] = useState("");
+  const [createSeverity, setCreateSeverity] = useState<IncidentSeverity>("medium");
+  const [createApiId, setCreateApiId] = useState("");
+  const [creating, setCreating] = useState(false);
 
   const currentUserId = user?.id;
   const currentUserRole = user?.role;
@@ -159,13 +173,21 @@ export default function IncidentsPage() {
         ...(severityFilter !== "all" && { severity: severityFilter }),
         ...(search && { search }),
       });
-      const res = await api.get<PaginatedResponse<Incident>>(
+      const res = await api.get<ApiResponse<Incident[]>>(
         `/organizations/${organization?.id}/incidents?${params}`
       );
-      setIncidents(res.data.data);
-      setTotal(res.data.pagination.total);
+      const incidentsData = res.data?.data;
+      const incidentsArray = Array.isArray(incidentsData)
+        ? incidentsData
+        : Array.isArray((incidentsData as unknown as { incidents?: Incident[] } | undefined)?.incidents)
+          ? (incidentsData as unknown as { incidents: Incident[] }).incidents
+          : [];
+      setIncidents(incidentsArray);
+      setTotal(res.data?.pagination?.total ?? 0);
     } catch (error) {
       console.error("Failed to fetch incidents:", error);
+      setIncidents([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
@@ -220,6 +242,39 @@ export default function IncidentsPage() {
       alert("Failed to add note. Please try again.");
     } finally {
       setSendingNote(false);
+    }
+  };
+
+  const handleCreateIncident = async () => {
+    if (!createTitle.trim() || !createDescription.trim()) {
+      alert("Title and description are required");
+      return;
+    }
+    setCreating(true);
+    try {
+      const body: Record<string, unknown> = {
+        title: createTitle,
+        description: createDescription,
+        severity: createSeverity,
+      };
+      if (createApiId && createApiId.trim()) {
+        body.apiId = createApiId.trim();
+      }
+      const res = await api.post<ApiResponse<Incident>>(
+        `/organizations/${organization?.id}/incidents`,
+        body
+      );
+      setShowCreateModal(false);
+      setCreateTitle("");
+      setCreateDescription("");
+      setCreateSeverity("medium");
+      setCreateApiId("");
+      fetchIncidents();
+    } catch (error) {
+      console.error("Failed to create incident:", error);
+      alert("Failed to create incident. Please try again.");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -361,6 +416,13 @@ export default function IncidentsPage() {
               ]}
               icon={<Filter className="w-4 h-4" />}
             />
+            <Button
+              onClick={() => setShowCreateModal(true)}
+              className="bg-gradient-to-r from-[#ff4b1f] to-[#06b6d4] hover:shadow-[0_0_20px_rgba(255,75,31,0.4)]"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              New Incident
+            </Button>
           </div>
         </div>
       </div>
@@ -628,6 +690,99 @@ export default function IncidentsPage() {
                       </div>
                     </div>
                   </div>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Create Incident Modal */}
+      <AnimatePresence>
+        {showCreateModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            onClick={() => setShowCreateModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-[#1e293b] border border-[#334155] rounded-2xl w-full max-w-md"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between p-4 border-b border-[#334155]">
+                <h2 className="text-lg font-bold">Create Incident</h2>
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="p-2 rounded-lg text-[#64748b] hover:text-white hover:bg-[#334155] transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-4 space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-[#94a3b8] mb-1">Title</label>
+                  <input
+                    type="text"
+                    value={createTitle}
+                    onChange={e => setCreateTitle(e.target.value)}
+                    placeholder="Incident title"
+                    className="w-full bg-[#0c0f1d] border border-[#334155] rounded-xl px-4 py-2.5 text-white placeholder-[#64748b] focus:border-[#06b6d4] focus:outline-none transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#94a3b8] mb-1">Description</label>
+                  <textarea
+                    value={createDescription}
+                    onChange={e => setCreateDescription(e.target.value)}
+                    placeholder="Describe the incident..."
+                    rows={4}
+                    className="w-full bg-[#0c0f1d] border border-[#334155] rounded-xl px-4 py-2.5 text-white placeholder-[#64748b] focus:border-[#06b6d4] focus:outline-none transition-colors resize-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#94a3b8] mb-1">Severity</label>
+                  <select
+                    value={createSeverity}
+                    onChange={e => setCreateSeverity(e.target.value as IncidentSeverity)}
+                    className="w-full bg-[#0c0f1d] border border-[#334155] rounded-xl px-4 py-2.5 text-white focus:border-[#06b6d4] focus:outline-none transition-colors appearance-none"
+                  >
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#94a3b8] mb-1">Linked API (optional)</label>
+                  <input
+                    type="text"
+                    value={createApiId}
+                    onChange={e => setCreateApiId(e.target.value)}
+                    placeholder="API ID to link"
+                    className="w-full bg-[#0c0f1d] border border-[#334155] rounded-xl px-4 py-2.5 text-white placeholder-[#64748b] focus:border-[#06b6d4] focus:outline-none transition-colors"
+                  />
+                </div>
+                <div className="flex gap-3 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateModal(false)}
+                    className="flex-1 px-4 py-2.5 rounded-xl font-medium bg-[#334155] border border-[#475569] text-white hover:bg-[#475569] transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    onClick={handleCreateIncident}
+                    disabled={creating}
+                    className="flex-1 px-4 py-2.5 rounded-xl font-medium bg-gradient-to-r from-[#ff4b1f] to-[#06b6d4] text-white hover:shadow-[0_0_20px_rgba(255,75,31,0.4)] transition-all disabled:opacity-50"
+                  >
+                    {creating ? "Creating..." : "Create Incident"}
+                  </button>
                 </div>
               </div>
             </motion.div>

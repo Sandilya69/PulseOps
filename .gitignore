@@ -5,6 +5,7 @@ node_modules/
 
 # Environment files with secrets
 .env
+.env*
 .env.local
 .env.*.local
 backend/.env
@@ -56,3 +57,35 @@ prisma/migrations/
 
 # Generated files
 *.generated.ts
+# Track this security migration while leaving generated migration artifacts ignored.
+!backend/prisma/
+!backend/prisma/migrations/
+backend/prisma/migrations/*
+!backend/prisma/migrations/20261023000000_add_user_token_version/
+!backend/prisma/migrations/20261023000000_add_user_token_version/migration.sql
+
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+!.env.prod.example
+
+# Local temporary token test script
+backend/token-temp.ts
+
+# Local credentials, debug scripts, and test artifacts
+backend/no
+backend/token-temp.ts
+backend/smoke-test-temp.ts
+backend/check-alerts.js
+backend/check-users.js
+backend/create-test-alert.js
+backend/enable-rule.js
+backend/quick-seed.js
+backend/test-*.js
+frontend/.smoke-auth-temp.json
+frontend/smoke-browser-temp.cjs
+test-signup.json
+start-backend.bat
+start-frontend.bat
+
+backend/src/scripts/test-db.ts

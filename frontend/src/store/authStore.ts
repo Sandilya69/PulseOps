@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 
 interface User {
   id: string;
@@ -10,11 +9,6 @@ interface User {
   avatarUrl: string | null;
 }
 
-interface Tokens {
-  accessToken: string;
-  refreshToken: string;
-}
-
 interface Organization {
   id: string;
   name: string;
@@ -23,34 +17,19 @@ interface Organization {
 interface AuthState {
   isAuthenticated: boolean;
   user: User | null;
-  tokens: Tokens | null;
   organization: Organization | null;
-  login: (user: User, tokens: Tokens, organization: Organization | null) => void;
+  login: (user: User, organization: Organization | null) => void;
   logout: () => void;
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
-      isAuthenticated: false,
-      user: null,
-      tokens: null,
-      organization: null,
+export const useAuthStore = create<AuthState>((set) => ({
+  isAuthenticated: false,
+  user: null,
+  organization: null,
 
-      login: (user, tokens, organization) => 
-        set({ isAuthenticated: true, user, tokens, organization }),
+  login: (user, organization) =>
+    set({ isAuthenticated: true, user, organization }),
 
-      logout: () => 
-        set({ isAuthenticated: false, user: null, tokens: null, organization: null }),
-    }),
-    {
-      name: 'auth-storage', // name of the item in the storage (must be unique)
-      partialize: (state) => ({ 
-        isAuthenticated: state.isAuthenticated, 
-        tokens: state.tokens,
-        user: state.user,
-        organization: state.organization
-      }),
-    }
-  )
-);
+  logout: () =>
+    set({ isAuthenticated: false, user: null, organization: null }),
+}));
