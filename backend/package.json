@@ -15,7 +15,8 @@
     "lint": "eslint src/",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:integrations": "tsx src/scripts/test-integrations.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.1.0",

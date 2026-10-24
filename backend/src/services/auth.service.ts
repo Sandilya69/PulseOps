@@ -55,6 +55,7 @@ interface SignupParams {
   name: string;
   email: string;
   password: string;
+  phoneNumber?: string;
   organizationName?: string;
 }
 
@@ -66,7 +67,7 @@ interface LoginParams {
 /**
  * Register a new user + auto-create organization
  */
-export async function signup({ name, email, password, organizationName }: SignupParams) {
+export async function signup({ name, email, password, organizationName, phoneNumber }: SignupParams) {
   // Check if email already exists
   const existingUser = await prisma.user.findUnique({ where: { email } });
   if (existingUser) {
@@ -94,6 +95,7 @@ export async function signup({ name, email, password, organizationName }: Signup
         orgId: org.id,
         email,
         name,
+        phoneNumber,
         passwordHash: hashedPassword,
         role: 'owner',
       },
@@ -397,8 +399,7 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
     throw ApiError.internal('Google OAuth is not configured on the server');
   }
 
-  console.log('[Google OAuth] Verifying token, clientId:', clientId);
-  console.log('[Google OAuth] Token prefix:', idToken.substring(0, 20) + '...');
+  console.log('[Google OAuth] Verifying token');
 
   // Verify the Google ID token
   const client = new OAuth2Client(clientId);
@@ -417,7 +418,7 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
         const { data } = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        if (data && data.email) {
+        if (data && data.email && (data.email_verified === true || data.verified_email === true)) {
           const email = data.email;
           const name = data.name || '';
           const picture = data.picture;
@@ -446,6 +447,7 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
                   name: name || 'Google User',
                   passwordHash: 'oauth_no_password',
                   avatarUrl: picture,
+                  isEmailVerified: true,
                   role: 'owner',
                 },
                 include: { organization: true },
@@ -510,7 +512,7 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
   }
 
   const payload = ticket.getPayload();
-  if (!payload || !payload.email) {
+  if (!payload || !payload.email || payload.email_verified !== true) {
     throw ApiError.badRequest('Invalid Google Token');
   }
 
@@ -541,6 +543,7 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
           name: name || 'Google User',
           passwordHash: 'oauth_no_password',
           avatarUrl: picture,
+          isEmailVerified: true,
           role: 'owner',
         },
         include: { organization: true }
@@ -598,8 +601,36 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
   };
 }
 
-export async function githubOAuth(code: string) {
-  const redirectUri = process.env.GITHUB_CALLBACK_URL || 'http://localhost:3000/auth/github/callback';
+export async function githubOAuth(code: string, requestedRedirectUri?: string) {
+  if (!process.env.GITHUB_CLIENT_ID || !process.env.GITHUB_CLIENT_SECRET) {
+    throw ApiError.internal('GitHub OAuth is not configured on the server. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET.');
+  }
+  const configuredCallback = process.env.GITHUB_CALLBACK_URL || 'http://localhost:3000/auth/github/callback';
+  const redirectUri = requestedRedirectUri || configuredCallback;
+  let callbackUrl: URL;
+  try {
+    callbackUrl = new URL(redirectUri);
+  } catch {
+    throw ApiError.badRequest('Invalid GitHub redirect URI');
+  }
+  if (callbackUrl.pathname !== '/auth/github/callback' || callbackUrl.search || callbackUrl.hash || callbackUrl.username || callbackUrl.password) {
+    throw ApiError.badRequest('Invalid GitHub redirect URI');
+  }
+
+  const allowedOrigins = [process.env.FRONTEND_URL, process.env.GITHUB_CALLBACK_URL]
+    .filter((value): value is string => Boolean(value))
+    .flatMap((value) => {
+      try { return [new URL(value).origin]; } catch { return []; }
+    });
+  for (const value of (process.env.OAUTH_ALLOWED_ORIGINS || '').split(',')) {
+    try { if (value.trim()) allowedOrigins.push(new URL(value.trim()).origin); } catch { /* Ignore invalid configured origins. */ }
+  }
+  if (process.env.NODE_ENV !== 'production') {
+    allowedOrigins.push('http://localhost:3000', 'http://127.0.0.1:3000');
+  }
+  if (!allowedOrigins.includes(callbackUrl.origin)) {
+    throw ApiError.forbidden('GitHub redirect origin is not allowed');
+  }
   const tokenResponse = await axios.post('https://github.com/login/oauth/access_token', {
     client_id: process.env.GITHUB_CLIENT_ID,
     client_secret: process.env.GITHUB_CLIENT_SECRET,
@@ -645,7 +676,7 @@ export async function githubOAuth(code: string) {
       });
       const newUser = await tx.user.create({
         data: {
-          orgId: org.id, name, email, avatarUrl: picture, passwordHash: 'oauth_github_no_password', role: 'owner'
+          orgId: org.id, name, email, avatarUrl: picture, passwordHash: 'oauth_github_no_password', isEmailVerified: true, role: 'owner'
         },
         include: { organization: true }
       });
@@ -700,11 +731,15 @@ export async function sendVerificationEmail(userId: string, email: string) {
 
   const verifyUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email?token=${token}`;
 
-  await sendEmail(
+  const emailSent = await sendEmail(
     email,
     'Verify your PulseOps email',
     `<p>Hi,</p><p>Click the link below to verify your email address:</p><a href="${verifyUrl}">${verifyUrl}</a><p>This link expires in 24 hours.</p>`
   );
+
+  if (!emailSent) {
+    throw ApiError.internal('Verification email could not be delivered. Check the email integration settings and try again.');
+  }
 
   return { success: true };
 }

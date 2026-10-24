@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { toast } from "sonner";
 import Link from "next/link";
-import { CheckCircle2, ChevronRight, Mail, Phone, Sun, Moon } from "lucide-react";
+import { CheckCircle2, ChevronRight, Sun, Moon } from "lucide-react";
 import { useGoogleLogin } from "@react-oauth/google";
 import { useAuthStore } from "@/store/authStore";
 
@@ -23,14 +23,19 @@ import {
 } from "@/components/ui/form";
 import { api } from "@/lib/axios";
 import { createGithubOAuthState } from "@/lib/githubOAuthState";
+import { safeRedirectPath } from "@/lib/safeRedirect";
 
 // Step 1 Schema
 const detailsSchema = z.object({
   name: z.string().min(2, "Name required"),
   email: z.string().email("Invalid email"),
-  phone: z.string().min(10, "Valid phone required"),
-  gender: z.enum(["male", "female", "other"]),
-  password: z.string().min(8, "Password must be at least 8 characters")
+  phone: z.string().trim().refine((value) => !value || /^\+?[0-9\s().-]{10,20}$/.test(value), "Enter a valid phone number"),
+  password: z.string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password must be under 128 characters")
+    .regex(/[A-Z]/, "Password must contain an uppercase letter")
+    .regex(/[a-z]/, "Password must contain a lowercase letter")
+    .regex(/[0-9]/, "Password must contain a number")
 });
 
 export default function SignupPage() {
@@ -38,9 +43,6 @@ export default function SignupPage() {
   const login = useAuthStore((state) => state.login);
   const [step, setStep] = useState(1);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [otpMethod, setOtpMethod] = useState<"email" | "phone" | null>(null);
-  const [otp, setOtp] = useState("");
-  const [timer, setTimer] = useState(60);
   const [isLoading, setIsLoading] = useState(false);
 
   // Toggle dark/light class
@@ -49,22 +51,36 @@ export default function SignupPage() {
     else document.documentElement.classList.remove("dark");
   }, [theme]);
 
-  // Timer logic for OTP
-  useEffect(() => {
-    if (step === 3 && timer > 0) {
-      const id = setTimeout(() => setTimer(timer - 1), 1000);
-      return () => clearTimeout(id);
-    }
-  }, [timer, step]);
-
   const form = useForm<z.infer<typeof detailsSchema>>({
     resolver: zodResolver(detailsSchema),
-    defaultValues: { name: "", email: "", phone: "", gender: "male", password: "" },
+    defaultValues: { name: "", email: "", phone: "", password: "" },
   });
 
-  // Step 1 -> 2
+  const getPostAuthDestination = () => {
+    const requested = new URLSearchParams(window.location.search).get("redirect");
+    return safeRedirectPath(requested);
+  };
+
+  // Create the account through the backend; successful signup sets the auth cookies.
   const onDetailsSubmit = async (values: z.infer<typeof detailsSchema>) => {
-    setStep(2);
+    setIsLoading(true);
+    try {
+      const response = await api.post("/auth/signup", {
+        name: values.name,
+        email: values.email,
+        password: values.password,
+        ...(values.phone ? { phoneNumber: values.phone } : {}),
+      });
+      if (!response.data.success) throw new Error("Account could not be created.");
+      login(response.data.data.user, response.data.data.organization);
+      toast.success("Account created successfully");
+      setStep(4);
+    } catch (error: unknown) {
+      const apiMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(apiMessage || (error instanceof Error ? error.message : "Account creation failed."));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleGoogleLogin = useGoogleLogin({
@@ -79,7 +95,7 @@ export default function SignupPage() {
             response.data.data.user,
             response.data.data.organization
           );
-          router.push("/dashboard");
+          router.push(getPostAuthDestination());
         }
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : "Google signup failed.";
@@ -95,33 +111,12 @@ export default function SignupPage() {
       return;
     }
     const redirectUri = typeof window !== 'undefined' ? `${window.location.origin}/auth/github/callback` : '';
+    sessionStorage.setItem("pulseops_oauth_redirect", getPostAuthDestination());
+    sessionStorage.setItem("pulseops_github_redirect_uri", redirectUri);
     const state = createGithubOAuthState();
     const authorizationUrl = new URL('https://github.com/login/oauth/authorize');
     authorizationUrl.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, scope: 'user:email', state }).toString();
     window.location.assign(authorizationUrl.toString());
-  };
-
-  // Step 2 -> 3
-  const handleOtpMethodSelect = (method: "email" | "phone") => {
-    setOtpMethod(method);
-    setTimer(60);
-    // Future: Hit API to dispatch OTP here
-    toast.success(`OTP sent via ${method}`);
-    setStep(3);
-  };
-
-  // Step 3 -> 4
-  const verifyOtp = async () => {
-    setIsLoading(true);
-    // Mock API Verification & Account creation
-    setTimeout(() => {
-      setIsLoading(false);
-      if (otp.length === 6) {
-        setStep(4);
-      } else {
-        toast.error("Invalid OTP code.");
-      }
-    }, 1500);
   };
 
   return (
@@ -166,8 +161,9 @@ export default function SignupPage() {
               
               {/* STEP 1: Details */}
               {step === 1 && (
-                <motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-                  <h2 className="text-2xl font-bold text-zinc-900 dark:text-white mb-6">Create Identity</h2>
+                  <motion.div key="step1" initial={false} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+                  <h2 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Create Identity</h2>
+                  <p className="mb-6 text-sm text-zinc-500 dark:text-zinc-400">Create your account with your email and password.</p>
                   
                   {/* OAUTH SECTION */}
                   <div className="space-y-3 mb-6">
@@ -198,8 +194,9 @@ export default function SignupPage() {
                           <FormItem>
                             <FormControl>
                               <Input 
-                                type={field === 'password' ? 'password' : 'text'}
-                                placeholder={field.charAt(0).toUpperCase() + field.slice(1)} 
+                                type={field === 'password' ? 'password' : field === 'email' ? 'email' : 'text'}
+                                autoComplete={field === 'password' ? 'new-password' : field === 'email' ? 'email' : field === 'name' ? 'name' : 'tel'}
+                                placeholder={field === "phone" ? "Phone (optional)" : field.charAt(0).toUpperCase() + field.slice(1)}
                                 className="h-12 rounded-xl bg-white/40 dark:bg-black/40 border-white/30 dark:border-white/10 text-zinc-900 dark:text-white" 
                                 {...formField} 
                               />
@@ -209,75 +206,11 @@ export default function SignupPage() {
                         )} />
                       ))}
                       
-                      <div className="flex gap-2">
-                        {(['male', 'female', 'other'] as const).map(g => (
-                          <div 
-                            key={g} 
-                            onClick={() => form.setValue('gender', g)}
-                            className={`flex-1 h-12 flex items-center justify-center rounded-xl cursor-pointer border transition-all ${form.watch('gender') === g ? 'bg-blue-600/20 border-blue-500 text-blue-500 font-medium' : 'bg-white/10 border-white/20 text-zinc-400'}`}
-                          >
-                            {g.charAt(0).toUpperCase() + g.slice(1)}
-                          </div>
-                        ))}
-                      </div>
-
-                      <Button type="submit" className="w-full h-12 rounded-full mt-4 bg-blue-600 hover:bg-blue-500 text-white shadow-[0_0_20px_rgba(37,99,235,0.3)]">
-                        Continue Setup <ChevronRight className="w-4 h-4 ml-2" />
+                      <Button type="submit" disabled={isLoading} className="w-full h-12 rounded-full mt-4 bg-blue-600 hover:bg-blue-500 text-white shadow-[0_0_20px_rgba(37,99,235,0.3)]">
+                        {isLoading ? "Creating account…" : "Create account"} {!isLoading && <ChevronRight className="w-4 h-4 ml-2" />}
                       </Button>
                     </form>
                   </Form>
-                </motion.div>
-              )}
-
-              {/* STEP 2: Delivery Method */}
-              {step === 2 && (
-                <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-                  <h2 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Verify Identity</h2>
-                  <p className="text-zinc-400 text-sm mb-6">Choose how you want to receive your security code.</p>
-                  
-                  <div className="space-y-4">
-                    <button onClick={() => handleOtpMethodSelect('email')} className="w-full flex items-center p-4 rounded-2xl bg-white/10 border border-white/20 hover:bg-white/20 transition-all text-left group">
-                      <div className="w-10 h-10 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 mr-4 group-hover:scale-110 transition-transform"><Mail className="w-5 h-5"/></div>
-                      <div>
-                        <div className="font-medium text-white">Email Address</div>
-                        <div className="text-xs text-zinc-400">Send code to {form.getValues('email')}</div>
-                      </div>
-                    </button>
-                    <button onClick={() => handleOtpMethodSelect('phone')} className="w-full flex items-center p-4 rounded-2xl bg-white/10 border border-white/20 hover:bg-white/20 transition-all text-left group">
-                      <div className="w-10 h-10 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400 mr-4 group-hover:scale-110 transition-transform"><Phone className="w-5 h-5"/></div>
-                      <div>
-                        <div className="font-medium text-white">Phone Number</div>
-                        <div className="text-xs text-zinc-400">SMS code to {form.getValues('phone')}</div>
-                      </div>
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* STEP 3: OTP Input */}
-              {step === 3 && (
-                <motion.div key="step3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-                  <h2 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Enter Passcode</h2>
-                  <p className="text-zinc-400 text-sm mb-6">We sent a 6-digit code to your {otpMethod}.</p>
-                  
-                  <Input 
-                    maxLength={6}
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
-                    className="h-16 text-center text-3xl font-mono tracking-[0.5em] rounded-2xl bg-black/40 border-white/20 text-white mb-4"
-                    placeholder="------"
-                  />
-                  
-                  <div className="flex justify-between text-sm mb-6">
-                    <button onClick={() => setTimer(60)} disabled={timer > 0} className={`${timer > 0 ? 'text-zinc-600' : 'text-blue-400 hover:text-blue-300'}`}>
-                      Resend Code
-                    </button>
-                    <span className="text-zinc-400">00:{timer.toString().padStart(2, '0')}</span>
-                  </div>
-
-                  <Button onClick={verifyOtp} disabled={otp.length !== 6 || isLoading} className="w-full h-12 rounded-full bg-blue-600 hover:bg-blue-500 text-white shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-all font-semibold tracking-wide">
-                    {isLoading ? "Verifying..." : "Verify Identity"}
-                  </Button>
                 </motion.div>
               )}
 
@@ -287,9 +220,9 @@ export default function SignupPage() {
                   <div className="w-20 h-20 rounded-full bg-green-500/20 flex items-center justify-center mb-6">
                     <CheckCircle2 className="w-10 h-10 text-green-400" />
                   </div>
-                  <h2 className="text-2xl font-bold text-white mb-2">Access Granted</h2>
-                  <p className="text-zinc-400 text-sm mb-8">Your identity has been verified and registered.</p>
-                  <Button onClick={() => router.push('/dashboard')} className="w-full h-12 rounded-full bg-white text-black hover:bg-zinc-200 font-semibold tracking-wide">
+                  <h2 className="text-2xl font-bold text-white mb-2">Account created</h2>
+                  <p className="text-zinc-400 text-sm mb-8">Your account is ready. Continue to PulseOps.</p>
+                  <Button onClick={() => router.replace(getPostAuthDestination())} className="w-full h-12 rounded-full bg-white text-black hover:bg-zinc-200 font-semibold tracking-wide">
                     Enter Dashboard
                   </Button>
                 </motion.div>

@@ -27,6 +27,7 @@ import {
 import { api } from "@/lib/axios";
 import { useAuthStore } from "@/store/authStore";
 import { createGithubOAuthState } from "@/lib/githubOAuthState";
+import { safeRedirectPath } from "@/lib/safeRedirect";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Invalid email" }),
@@ -63,7 +64,8 @@ export default function LoginPage() {
           response.data.data.user,
           response.data.data.organization
         );
-        router.push("/dashboard");
+        const redirect = new URLSearchParams(window.location.search).get("redirect");
+        router.push(safeRedirectPath(redirect));
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Invalid credentials.";
@@ -85,7 +87,8 @@ export default function LoginPage() {
             response.data.data.user,
             response.data.data.organization
           );
-          router.push("/dashboard");
+          const redirect = new URLSearchParams(window.location.search).get("redirect");
+          router.push(safeRedirectPath(redirect));
         }
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : "Google login failed.";
@@ -101,6 +104,10 @@ export default function LoginPage() {
       return;
     }
     const redirectUri = typeof window !== 'undefined' ? `${window.location.origin}/auth/github/callback` : '';
+    const requested = new URLSearchParams(window.location.search).get("redirect");
+    const destination = safeRedirectPath(requested);
+    sessionStorage.setItem("pulseops_oauth_redirect", destination);
+    sessionStorage.setItem("pulseops_github_redirect_uri", redirectUri);
     const state = createGithubOAuthState();
     const authorizationUrl = new URL('https://github.com/login/oauth/authorize');
     authorizationUrl.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, scope: 'user:email', state }).toString();
@@ -146,7 +153,7 @@ export default function LoginPage() {
       <div className="relative z-10 w-full min-h-screen flex items-center justify-end p-6 md:pr-16 lg:pr-32">
         
         <motion.div
-          initial={{ opacity: 0, x: 50 }}
+          initial={false}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.8, ease: "easeOut" }}
           className="w-full max-w-[380px]"

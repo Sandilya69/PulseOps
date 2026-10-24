@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from "framer-motion";
 
 interface Invitation {
   id: string;
+  token: string;
   email: string;
   role: string;
   invitedBy: string;
@@ -319,7 +320,7 @@ export default function InvitationsPage() {
                       {invitation.status === "pending" && (
                         <>
                           <button
-                            onClick={() => handleCopyLink(invitation.id)}
+                            onClick={() => handleCopyLink(invitation.token)}
                             className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-[#94a3b8] hover:text-white hover:bg-[#334155] rounded-lg transition-colors"
                             title="Copy invitation link"
                           >
@@ -359,7 +360,7 @@ export default function InvitationsPage() {
                     </span>
                     {invitation.status === "pending" && (
                       <button
-                        onClick={() => handleCopyLink(invitation.id)}
+                        onClick={() => window.open(`${window.location.origin}/invite/${invitation.token}`, "_blank", "noopener,noreferrer")}
                         className="flex items-center gap-1.5 text-[#06b6d4] hover:text-[#06b6d4]/80"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />

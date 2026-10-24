@@ -98,11 +98,11 @@ npm run dev
 
 **Fix these 2 config issues first:**
 ```env
-# In backend/.env - fix callback URL
-GITHUB_CALLBACK_URL="http://localhost:5000/api/auth/github/callback"
+# In backend/.env - this is the frontend callback route
+GITHUB_CALLBACK_URL="http://localhost:3000/auth/github/callback"
 
 # In backend/.env - match frontend port
-FRONTEND_URL="http://localhost:3001"
+FRONTEND_URL="http://localhost:3000"
 ```
 
 ---

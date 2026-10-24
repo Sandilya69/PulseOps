@@ -104,12 +104,13 @@ export default function ProfilePage() {
     setLoading(true);
     try {
       const [profileRes, notifRes] = await Promise.all([
-        api.get<UserProfile>(`/auth/me`),
-        api.get<NotificationPreferences>(`/users/me/notifications`),
+        api.get<{ data: UserProfile }>(`/auth/me`),
+        api.get<{ data: NotificationPreferences }>(`/users/me/notifications`),
       ]);
-      setProfile(profileRes.data);
-      if (profileRes.data.avatarUrl) setAvatarPreview(profileRes.data.avatarUrl);
-      setNotifications(notifRes.data);
+      const profileData = profileRes.data.data;
+      setProfile(profileData);
+      if (profileData.avatarUrl) setAvatarPreview(profileData.avatarUrl);
+      setNotifications(notifRes.data.data);
     } catch (error) {
       console.error("Failed to fetch profile:", error);
     } finally {
@@ -236,8 +237,8 @@ export default function ProfilePage() {
     });
   };
 
-  const getInitials = (name: string) => {
-    return name
+  const getInitials = (name?: string | null) => {
+    return (name?.trim() || "User")
       .split(" ")
       .map(n => n[0])
       .join("")

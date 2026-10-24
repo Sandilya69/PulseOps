@@ -1,47 +1,22 @@
-// ============================================
-// PulseOps CRM - Resend Email Service
-// ============================================
-
 import { Resend } from 'resend';
+const apiKey = process.env.RESEND_API_KEY?.trim() || '';
+const fromEmail = process.env.FROM_EMAIL?.trim() || '';
+const configured = apiKey.startsWith('re_') && !/your|placeholder|xxxx|example/i.test(apiKey) && Boolean(fromEmail);
+const resend = configured ? new Resend(apiKey) : null;
+if (!configured) console.warn('Resend is not configured. Email delivery is disabled; message content will not be logged.');
 
-const apiKey = process.env.RESEND_API_KEY || '';
-const fromEmail = process.env.FROM_EMAIL || 'noreply@pulseops.com';
-
-// Initialize Resend Client if API key is provided and is not placeholder
-const isConfigured = apiKey && apiKey !== 're_your_resend_api_key';
-const resend = isConfigured ? new Resend(apiKey) : null;
-
-if (!isConfigured) {
-  console.warn('⚠️ Resend email client is not configured. Emails will be logged to console in mock mode.');
-}
-
-/**
- * Send an email using Resend API
- */
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   if (!resend) {
-    console.log(`[MOCK EMAIL] To: ${to} | Subject: ${subject}`);
-    console.log(`[MOCK EMAIL CONTENT]\n${html}\n----------------------------------`);
-    return true;
+    console.warn('Email was not sent because Resend credentials or FROM_EMAIL are not configured.');
+    return false;
   }
-
   try {
-    const { data, error } = await resend.emails.send({
-      from: fromEmail,
-      to,
-      subject,
-      html,
-    });
-
-    if (error) {
-      console.error('❌ Resend API Error:', error);
-      return false;
-    }
-
-    console.log(`📧 Email sent successfully to ${to} via Resend. ID: ${data?.id}`);
+    const { data, error } = await resend.emails.send({ from: fromEmail, to, subject, html });
+    if (error) { console.error('Resend API rejected the email:', error.message); return false; }
+    console.log(`Email sent successfully via Resend. ID: ${data?.id}`);
     return true;
   } catch (err) {
-    console.error('❌ Failed to send email via Resend:', err);
+    console.error('Resend email request failed:', err instanceof Error ? err.message : 'Unknown provider error');
     return false;
   }
 }

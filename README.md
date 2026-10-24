@@ -89,4 +89,4 @@ The frontend and API can be deployed as separate Render web services from this r
 
 Render can deploy a private GitHub repository after its GitHub App is connected and granted access to that repository. Free web services can sleep when idle, so expect cold starts; free hosting is intended for demos and development rather than an always-on incident monitoring service. Use a persistent database with backups for data you need to keep.
 
-Before production, review [`docs/SECURITY.md`](docs/SECURITY.md) and [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md). Rotate any credential that was ever committed or shared, even after removing it from the current files.
+Before production, review [`docs/SECURITY.md`](docs/SECURITY.md) and [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md). Rotate any credential that was ever committed or shared, even after removing it from the current files. See [backend/INTEGRATIONS.md](backend/INTEGRATIONS.md) for Resend and Twilio setup and safe manual checks.

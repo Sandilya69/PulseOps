@@ -15,8 +15,8 @@ import { setTokenCookies, clearTokenCookies } from '../lib/cookies';
  */
 export async function signup(req: Request, res: Response, next: NextFunction) {
   try {
-    const { name, email, password, organizationName } = req.body;
-    const result = await authService.signup({ name, email, password, organizationName });
+    const { name, email, password, organizationName, phoneNumber } = req.body;
+    const result = await authService.signup({ name, email, password, organizationName, phoneNumber });
 
     // Keep tokens exclusively in httpOnly cookies.
     setTokenCookies(res, result.tokens);
@@ -167,10 +167,11 @@ export async function googleOAuth(req: Request, res: Response, next: NextFunctio
  */
 export async function githubOAuth(req: Request, res: Response, next: NextFunction) {
   try {
-    const { code } = req.body;
+    const { code, redirectUri } = req.body;
     if (!code) throw ApiError.badRequest('GitHub authorization code is required');
+    if (!redirectUri) throw ApiError.badRequest('GitHub redirect URI is required');
     
-    const result = await authService.githubOAuth(code);
+    const result = await authService.githubOAuth(code, redirectUri);
 
     // Keep tokens exclusively in httpOnly cookies.
     setTokenCookies(res, result.tokens);

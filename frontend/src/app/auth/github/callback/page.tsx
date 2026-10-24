@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { consumeGithubOAuthState } from "@/lib/githubOAuthState";
+import { safeRedirectPath } from "@/lib/safeRedirect";
 
 function GithubCallbackHandler() {
   const router = useRouter();
@@ -33,14 +34,18 @@ function GithubCallbackHandler() {
 
     const processGithubLogin = async () => {
       try {
-        const response = await api.post("/auth/github", { code });
+        const redirectUri = sessionStorage.getItem("pulseops_github_redirect_uri") || `${window.location.origin}/auth/github/callback`;
+        sessionStorage.removeItem("pulseops_github_redirect_uri");
+        const response = await api.post("/auth/github", { code, redirectUri });
         if (response.data.success) {
           toast.success("GitHub authentication complete");
           login(
             response.data.data.user,
             response.data.data.organization
           );
-          router.push("/dashboard");
+          const requested = sessionStorage.getItem("pulseops_oauth_redirect");
+          sessionStorage.removeItem("pulseops_oauth_redirect");
+          router.replace(safeRedirectPath(requested));
         }
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : "Failed to authenticate with GitHub";

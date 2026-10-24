@@ -67,7 +67,8 @@ export function errorHandler(
   }
 
   // Body-parser JSON parse errors (malformed JSON in request body)
-  if (err.type === 'entity.parse.failed' || err.status === 400 || err.statusCode === 400) {
+  const requestError = err as Error & { type?: string; status?: number; statusCode?: number };
+  if (requestError.type === 'entity.parse.failed' || requestError.status === 400 || requestError.statusCode === 400) {
     res.status(400).json({
       success: false,
       message: 'Invalid JSON in request body',

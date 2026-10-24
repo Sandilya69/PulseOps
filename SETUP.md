@@ -123,21 +123,19 @@ FROM_EMAIL="noreply@yourdomain.com"
 # ============================================
 # Frontend URL (CORS + Email Links)
 # ============================================
-FRONTEND_URL="http://localhost:3001"
+FRONTEND_URL="http://localhost:3000"
 
 # ============================================
 # Google OAuth (Google Cloud Console)
 # ============================================
 GOOGLE_CLIENT_ID="your-google-client-id.apps.googleusercontent.com"
-GOOGLE_CLIENT_SECRET="your-google-client-secret"
-GOOGLE_CALLBACK_URL="http://localhost:5000/api/auth/google/callback"
 
 # ============================================
 # GitHub OAuth (GitHub Developer Settings)
 # ============================================
 GITHUB_CLIENT_ID="your-github-client-id"
 GITHUB_CLIENT_SECRET="your-github-client-secret"
-GITHUB_CALLBACK_URL="http://localhost:5000/api/auth/github/callback"
+GITHUB_CALLBACK_URL="http://localhost:3000/auth/github/callback"
 
 # ============================================
 # Twilio (Optional - SMS/WhatsApp/Voice)
@@ -190,22 +188,18 @@ NEXT_PUBLIC_API_URL="http://localhost:5000/api"
 1. Go to [Google Cloud Console](https://console.cloud.google.com)
 2. Create project → **APIs & Services** → **Credentials**
 3. **Create Credentials** → **OAuth Client ID** → Web Application
-4. **Authorized redirect URIs:**
-   ```
-   http://localhost:5000/api/auth/google/callback
-   ```
-5. Copy **Client ID** and **Client Secret**
-6. Update both backend `.env` and frontend `.env.local`
+4. Add `http://localhost:3000` and `http://127.0.0.1:3000` under **Authorized JavaScript origins**. For public testing, add the current HTTPS tunnel origin too; a new Quick Tunnel URL needs a new origin entry.
+5. Copy the Client ID to backend `GOOGLE_CLIENT_ID` and frontend `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
 
 ### 3. GitHub OAuth
 
 1. Go to [GitHub Developer Settings](https://github.com/settings/developers)
 2. **New OAuth App** → Fill details:
    ```
-   Homepage URL: http://localhost:3001
-   Authorization callback URL: http://localhost:5000/api/auth/github/callback
+   Homepage URL: http://localhost:3000
+   Authorization callback URL: http://localhost:3000/auth/github/callback
    ```
-3. Copy **Client ID** and generate **Client Secret**
+3. Copy **Client ID** and generate **Client Secret**. Set backend `GITHUB_CALLBACK_URL` to the same callback URL. For public testing, both this setting and the GitHub OAuth App callback must use the public frontend origin; add that origin to `OAUTH_ALLOWED_ORIGINS` too. A Quick Tunnel hostname can change each run.
 4. Update both backend `.env` and frontend `.env.local`
 
 ### 4. Twilio (Optional - SMS/WhatsApp/Voice)
@@ -408,8 +402,8 @@ Invoke-WebRequest -Method POST -Uri http://localhost:5000/api/organizations/<ORG
 | `Port 3000 in use, using 3001`                            | Normal - frontend auto-switches. Use http://localhost:3001                                                  |
 | `Module '"lucide-react"' has no exported member 'Github'` | Use`GitHub` (capital H) or inline SVG                                                                     |
 | `Type error: req.params.token`                            | Cast:`req.params.token as string`                                                                         |
-| Google OAuth redirect mismatch                              | Ensure`GOOGLE_CALLBACK_URL` matches Google Cloud Console exactly                                          |
-| GitHub OAuth callback error                                 | Ensure`GITHUB_CALLBACK_URL` = `http://localhost:5000/api/auth/github/callback`                          |
+| Google OAuth origin mismatch                                | Add the exact frontend origin (localhost or public HTTPS origin) to Google Cloud Console's Authorized JavaScript origins |
+| GitHub OAuth callback error                                 | Ensure `GITHUB_CALLBACK_URL` and the GitHub OAuth App callback are both `http://localhost:3000/auth/github/callback` |
 | CORS error                                                  | Verify`FRONTEND_URL` in backend `.env` matches frontend port                                            |
 | Prisma schema out of sync                                   | Run`npx prisma db push` after schema changes                                                              |
 
