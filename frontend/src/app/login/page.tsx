@@ -68,7 +68,8 @@ export default function LoginPage() {
         router.push(safeRedirectPath(redirect));
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Invalid credentials.";
+      const apiMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      const message = apiMessage || (error instanceof Error ? error.message : "Invalid credentials.");
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -91,7 +92,8 @@ export default function LoginPage() {
           router.push(safeRedirectPath(redirect));
         }
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Google login failed.";
+        const apiMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        const message = apiMessage || (error instanceof Error ? error.message : "Google login failed.");
         toast.error(message);
       }
     }

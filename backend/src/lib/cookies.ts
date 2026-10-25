@@ -8,17 +8,22 @@
 import { Response } from 'express';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
+// Render's default *.onrender.com hostnames are separate sites because onrender.com
+// is a public suffix. Cross-site browser API calls need SameSite=None; CSRF is
+// additionally constrained by the API's strict Origin allowlist.
+const COOKIE_SAME_SITE = IS_PROD ? 'none' : 'strict';
 
 /**
  * Secure cookie options for access + refresh tokens.
  * HttpOnly prevents JS access (mitigates XSS token theft).
  * Secure ensures cookies are only sent over HTTPS.
- * SameSite=Strict prevents CSRF on cross-origin requests.
+ * SameSite=None enables cross-site API calls on Render's separate hostnames;
+ * the API enforces an exact frontend Origin allowlist for browser mutations.
  */
 export const tokenCookieOptions = {
   httpOnly: true,
   secure: IS_PROD,           // true in production (HTTPS only), false in dev
-  sameSite: 'strict' as const,
+  sameSite: COOKIE_SAME_SITE as 'none' | 'strict',
   path: '/',
   maxAge: 15 * 60 * 1000,    // 15 minutes (matches access token expiry)
 } as const;
@@ -26,7 +31,7 @@ export const tokenCookieOptions = {
 export const refreshCookieOptions = {
   httpOnly: true,
   secure: IS_PROD,
-  sameSite: 'strict' as const,
+  sameSite: COOKIE_SAME_SITE as 'none' | 'strict',
   path: '/',
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days (matches refresh token expiry)
 } as const;
@@ -46,6 +51,6 @@ export function setTokenCookies(
  * Clear access + refresh token cookies (used on logout).
  */
 export function clearTokenCookies(res: Response): void {
-  res.clearCookie('accessToken', { path: '/', ...(IS_PROD ? { secure: true, sameSite: 'strict' } : {}) });
-  res.clearCookie('refreshToken', { path: '/', ...(IS_PROD ? { secure: true, sameSite: 'strict' } : {}) });
+  res.clearCookie('accessToken', { path: '/', ...(IS_PROD ? { secure: true, sameSite: COOKIE_SAME_SITE } : {}) });
+  res.clearCookie('refreshToken', { path: '/', ...(IS_PROD ? { secure: true, sameSite: COOKIE_SAME_SITE } : {}) });
 }

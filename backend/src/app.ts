@@ -48,8 +48,17 @@ app.set('trust proxy', 1);
 
 // ── Global Middleware ──
 app.use(helmet());
+// Log preflight requests too: cors() answers OPTIONS requests before calling next().
+app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+const frontendOrigin = (() => {
+  try {
+    return process.env.FRONTEND_URL ? new URL(process.env.FRONTEND_URL).origin : undefined;
+  } catch {
+    return undefined;
+  }
+})();
 app.use(cors({
-  origin: process.env.FRONTEND_URL,
+  origin: (origin, callback) => callback(null, !origin || origin === frontendOrigin),
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
@@ -57,7 +66,21 @@ app.use(cors({
 app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+
+// SameSite=None is required for the separate Render frontend/API sites. Preserve
+// CSRF protection by rejecting browser mutations whose Origin is not our frontend.
+app.use((req, res, next) => {
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+  if (!isMutation) return next();
+
+  const origin = req.get('origin');
+  const fetchSite = req.get('sec-fetch-site');
+  if ((origin || fetchSite === 'cross-site') && (!origin || origin !== frontendOrigin)) {
+    res.status(403).json({ success: false, message: 'Request origin is not allowed' });
+    return;
+  }
+  next();
+});
 
 // ── Global API Rate Limiting ──
 // Prevents scraping, brute-force, and DoS across all API endpoints

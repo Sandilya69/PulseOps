@@ -43,7 +43,11 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const authEndpoint = /\/auth\/(?:login|signup|google|github)(?:\?|$)/.test(
+      originalRequest?.url || ''
+    );
+
+    if (error.response?.status === 401 && !authEndpoint && !originalRequest._retry) {
       if (isRefreshing) {
         // Wait for the ongoing refresh to complete
         return new Promise((resolve, reject) => {
@@ -98,6 +102,7 @@ api.interceptors.response.use(
       typeof window !== 'undefined' &&
       typeof status === 'number' &&
       status >= 400 &&
+      !authEndpoint &&
       !window.location.pathname.startsWith('/error')
     ) {
       window.location.assign(`/error?status=${status}`);

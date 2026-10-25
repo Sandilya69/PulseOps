@@ -48,7 +48,8 @@ function GithubCallbackHandler() {
           router.replace(safeRedirectPath(requested));
         }
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to authenticate with GitHub";
+        const apiMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        const message = apiMessage || (error instanceof Error ? error.message : "Failed to authenticate with GitHub");
         toast.error(message);
         router.push("/login");
       }

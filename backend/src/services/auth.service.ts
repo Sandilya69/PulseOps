@@ -388,9 +388,7 @@ export async function getMe(userId: string) {
 }
 
 export async function googleOAuth({ credential, accessToken }: { credential?: string; accessToken?: string }) {
-  const idToken = credential || accessToken;
-
-  if (!idToken) {
+  if (!credential && !accessToken) {
     throw ApiError.badRequest('Google token is required');
   }
 
@@ -399,128 +397,53 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
     throw ApiError.internal('Google OAuth is not configured on the server');
   }
 
-  console.log('[Google OAuth] Verifying token');
+  let email: string | undefined;
+  let name = '';
+  let picture: string | undefined;
 
-  // Verify the Google ID token
-  const client = new OAuth2Client(clientId);
-  let ticket;
-  try {
-    ticket = await client.verifyIdToken({
-      idToken: idToken,
-      audience: clientId,
-    });
-  } catch (error: any) {
-    // Provider errors may contain the submitted access token; never write them to Render logs.
-    console.error('[Google OAuth] ID-token verification failed');
-
-    // Fallback: try using access token to fetch user info from Google
-    if (accessToken) {
-      try {
-        const { data } = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        if (data && data.email && (data.email_verified === true || data.verified_email === true)) {
-          const email = data.email;
-          const name = data.name || '';
-          const picture = data.picture;
-
-          let user = await prisma.user.findUnique({
-            where: { email },
-            include: { organization: true },
-          });
-
-          if (!user) {
-            const orgName = `${name || 'User'}'s Workspace`;
-            const orgSlug = generateUniqueSlug(orgName);
-
-            const result = await prisma.$transaction(async (tx) => {
-              const org = await tx.organization.create({
-                data: {
-                  name: orgName,
-                  slug: orgSlug,
-                  ownerId: '00000000-0000-0000-0000-000000000000',
-                },
-              });
-              const newUser = await tx.user.create({
-                data: {
-                  orgId: org.id,
-                  email,
-                  name: name || 'Google User',
-                  passwordHash: 'oauth_no_password',
-                  avatarUrl: picture,
-                  isEmailVerified: true,
-                  role: 'owner',
-                },
-                include: { organization: true },
-              });
-              await tx.organization.update({
-                where: { id: org.id },
-                data: { ownerId: newUser.id },
-              });
-              await tx.notificationPreference.create({
-                data: { userId: newUser.id },
-              });
-              return { user: newUser, org };
-            });
-            user = result.user;
-          }
-
-          const tokens = generateTokens({
-            userId: user.id,
-            orgId: user.orgId,
-            role: user.role,
-            tokenVersion: user.tokenVersion,
-          });
-
-          const REFRESH_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
-          await prisma.$transaction(async (tx) => {
-            await revokeRefreshTokensForUser(tx, user.id);
-            await storeRefreshToken(tx, user.id, tokens.refreshToken, REFRESH_EXPIRY_MS);
-          });
-
-          activityLogService.log({
-            orgId: user.orgId,
-            userId: user.id,
-            action: 'user.oauth_login',
-            resourceType: 'user',
-            resourceId: user.id,
-          }).catch(() => {});
-
-          return {
-            user: {
-              id: user.id,
-              email: user.email,
-              name: user.name,
-              role: user.role,
-              orgId: user.orgId,
-              avatarUrl: user.avatarUrl,
-              onboardingCompleted: user.onboardingCompleted,
-            },
-            organization: {
-              id: user.organization!.id,
-              name: user.organization!.name,
-              slug: user.organization!.slug,
-            },
-            tokens,
-          };
-        }
-      } catch (fallbackError: any) {
-        // Avoid logging provider/database error details that may include credentials or PII.
-        console.error('[Google OAuth] Access-token userinfo fallback failed');
+  if (credential) {
+    // `credential` is an OpenID Connect ID token; only this value is verified
+    // as a JWT. OAuth access tokens are opaque and must be sent to userinfo.
+    try {
+      const ticket = await new OAuth2Client(clientId).verifyIdToken({
+        idToken: credential,
+        audience: clientId,
+      });
+      const payload = ticket.getPayload();
+      if (payload?.email_verified === true) {
+        email = payload.email;
+        name = payload.name || '';
+        picture = payload.picture;
       }
+    } catch {
+      throw ApiError.unauthorized('Invalid Google token');
     }
-
-    throw ApiError.unauthorized('Invalid Google token');
+  } else if (accessToken) {
+    // The frontend currently uses the OAuth access-token flow. Validate it
+    // through Google's userinfo endpoint instead of attempting JWT decoding.
+    try {
+      const { data } = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (data?.email_verified === true || data?.verified_email === true) {
+        email = data.email;
+        name = data.name || '';
+        picture = data.picture;
+      }
+    } catch (error) {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (status === 401 || status === 403) {
+        throw ApiError.unauthorized('Invalid Google token');
+      }
+      // Let outages and database errors reach the normal 500 handler; do not
+      // misreport infrastructure failures as invalid credentials.
+      throw error;
+    }
   }
 
-  const payload = ticket.getPayload();
-  if (!payload || !payload.email || payload.email_verified !== true) {
+  if (!email) {
     throw ApiError.badRequest('Invalid Google Token');
   }
-
-  const email = payload.email;
-  const name = payload.name || '';
-  const picture = payload.picture;
   let user = await prisma.user.findUnique({
     where: { email },
     include: { organization: true }
@@ -560,6 +483,10 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
       return { user: newUser, org };
     });
     user = result.user;
+  }
+
+  if (!user.isActive) {
+    throw ApiError.forbidden('Account is deactivated. Contact your admin.');
   }
 
   const tokens = generateTokens({

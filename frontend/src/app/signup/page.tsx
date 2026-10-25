@@ -98,7 +98,8 @@ export default function SignupPage() {
           router.push(getPostAuthDestination());
         }
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Google signup failed.";
+        const apiMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        const message = apiMessage || (error instanceof Error ? error.message : "Google signup failed.");
         toast.error(message);
       }
     }
