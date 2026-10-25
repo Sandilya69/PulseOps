@@ -410,7 +410,8 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
       audience: clientId,
     });
   } catch (error: any) {
-    console.error('[Google OAuth] Token verification failed:', error.message);
+    // Provider errors may contain the submitted access token; never write them to Render logs.
+    console.error('[Google OAuth] ID-token verification failed');
 
     // Fallback: try using access token to fetch user info from Google
     if (accessToken) {
@@ -504,11 +505,12 @@ export async function googleOAuth({ credential, accessToken }: { credential?: st
           };
         }
       } catch (fallbackError: any) {
-        console.error('[Google OAuth] Access token fallback failed:', fallbackError.message);
+        // Avoid logging provider/database error details that may include credentials or PII.
+        console.error('[Google OAuth] Access-token userinfo fallback failed');
       }
     }
 
-    throw ApiError.unauthorized('Invalid Google token: ' + error.message);
+    throw ApiError.unauthorized('Invalid Google token');
   }
 
   const payload = ticket.getPayload();
