@@ -5,7 +5,7 @@ import axios from 'axios';
 
 const apiBaseURL = process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'development' ? 'http://localhost:5000/api' : '/api');
-
+  console.log("API BASE URL:", apiBaseURL);
 // Create a globally configured Axios instance
 // Tokens are stored in httpOnly cookies (set by backend on login/refresh).
 // The browser sends them automatically with every request — no manual header needed.
