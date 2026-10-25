@@ -11,6 +11,7 @@ export default function AcceptInvitationPage() {
   const params = useParams<{ token: string }>();
   const router = useRouter();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const updateAuth = useAuthStore((state) => state.login);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const token = params.token;
@@ -21,6 +22,16 @@ export default function AcceptInvitationPage() {
     setMessage("");
     try {
       await api.post(`/auth/invitations/${encodeURIComponent(token)}/accept`);
+
+      // Accepting an invite changes the user's organization on the server.
+      // Rotate the auth cookies so the next dashboard request uses the new org.
+      await api.post("/auth/refresh", {});
+      const profileResponse = await api.get("/auth/me");
+      const updatedUser = profileResponse.data?.data;
+      if (updatedUser?.organization) {
+        updateAuth(updatedUser, updatedUser.organization);
+      }
+
       router.replace("/dashboard");
     } catch (error: unknown) {
       const responseMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
