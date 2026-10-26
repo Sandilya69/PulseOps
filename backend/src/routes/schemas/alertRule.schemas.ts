@@ -6,12 +6,7 @@ import { z } from 'zod';
 
 export const createAlertRuleSchema = z.object({
   triggerType: z.enum(['downtime', 'latency', 'error_rate', 'status_code']),
-  condition: z.object({
-    // For downtime: { threshold: number, durationMinutes: number }
-    // For latency: { thresholdMs: number, durationMinutes: number, percentile?: number }
-    // For error_rate: { thresholdPercent: number, durationMinutes: number }
-    // For status_code: { statusCodes: number[], durationMinutes: number }
-  }),
+  condition: z.record(z.string(), z.unknown()),
   isActive: z.boolean().default(true),
 });
 
