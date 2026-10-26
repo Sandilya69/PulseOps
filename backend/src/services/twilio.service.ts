@@ -28,6 +28,21 @@ export async function sendWhatsApp(to: string, message: string): Promise<boolean
     return false;
   }
 }
+export async function sendSms(to: string, message: string): Promise<boolean> {
+  const recipient = to.replace(/^whatsapp:/i, '');
+  if (!client || !validPhone(fromPhone) || !validPhone(recipient)) {
+    console.warn('SMS was not sent: Twilio credentials, sender, or destination are missing or invalid.');
+    return false;
+  }
+  try {
+    const result = await client.messages.create({ body: message, from: fromPhone, to: recipient });
+    console.log(`SMS sent successfully via Twilio. SID: ${result.sid}`);
+    return true;
+  } catch (err) {
+    console.error('Twilio SMS request failed:', err instanceof Error ? err.message : 'Unknown provider error');
+    return false;
+  }
+}
 export async function triggerVoiceCall(to: string, message: string): Promise<boolean> {
   if (!client || !validPhone(fromPhone) || !validPhone(to)) {
     console.warn('Voice call was not placed: Twilio credentials, sender, or destination are missing or invalid.');

@@ -7,6 +7,7 @@ import * as monitoredApiService from '../services/monitoredApi.service';
 import { ApiError } from '../middleware/errorHandler.middleware';
 import { activityLogService } from '../services/activityLog.service';
 import { getParam } from '../utils/params';
+import { pingApi } from '../services/apiMonitoring.service';
 
 /**
  * GET /api/organizations/:orgId/apis
@@ -180,6 +181,16 @@ export async function getApiStatus(req: Request, res: Response, next: NextFuncti
   try {
     const status = await monitoredApiService.getApiStatus(getParam(req, 'orgId'), getParam(req, 'id'));
     res.json({ success: true, data: status });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/** POST /api/organizations/:orgId/apis/:id/check — run one real health check */
+export async function runApiCheck(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await pingApi(getParam(req, 'orgId'), getParam(req, 'id'));
+    res.json({ success: true, data: result });
   } catch (error) {
     next(error);
   }

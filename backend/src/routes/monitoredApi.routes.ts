@@ -42,6 +42,14 @@ router.get(
   monitoredApiController.getMonitoredApi
 );
 
+// POST /api/organizations/:orgId/apis/:id/check — run a check immediately
+router.post(
+  '/:orgId/apis/:id/check',
+  authorizeOrgAccess,
+  authorizePermission('api.view'),
+  monitoredApiController.runApiCheck
+);
+
 // PATCH /api/organizations/:orgId/apis/:id — Update API
 router.patch(
   '/:orgId/apis/:id',

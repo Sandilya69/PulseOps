@@ -9,6 +9,7 @@ import { activityLogService } from './activityLog.service';
 import { 
   dispatchDiscordAlert, 
   dispatchEmailAlert, 
+  dispatchSmsAlert,
   dispatchWhatsAppAlert, 
   dispatchVoiceCallAlert 
 } from './integration.service';
@@ -191,15 +192,14 @@ export async function updateIncidentStatus(orgId: string, incidentId: string, us
 }
 
 /**
- * Notify all active team members in the organization based on their preferences
+ * Notify the active on-call assignee using escalation level 1. If no on-call
+ * schedule exists, retain the existing per-user notification preference fallback.
  */
 async function notifyTeamMembers(orgId: string, title: string, description: string, severity: IncidentSeverity) {
   try {
-    const users = await prisma.user.findMany({
-      where: { orgId, isActive: true },
-      include: { notificationPreference: true }
-    });
+    if (await notifyOnCallLevel(orgId, title, description, severity, 1)) return;
 
+    const users = await prisma.user.findMany({ where: { orgId, isActive: true }, include: { notificationPreference: true } });
     for (const user of users) {
       const prefs = user.notificationPreference;
       
@@ -233,6 +233,7 @@ async function notifyTeamMembers(orgId: string, title: string, description: stri
         const message = `🚨 PulseOps ALERT: ${title}\nSeverity: ${severity.toUpperCase()}\nDescription: ${description}`;
         await dispatchWhatsAppAlert(user.phoneNumber, message);
 
+
         // Wake up call for critical alerts!
         if (severity === 'critical') {
           const speakText = `Alert. PulseOps incident triggered: ${title}. Please check your system immediately.`;
@@ -242,6 +243,46 @@ async function notifyTeamMembers(orgId: string, title: string, description: stri
     }
   } catch (err) {
     console.error('❌ Failed to dispatch team notifications:', err);
+  }
+}
+
+export async function notifyOnCallLevel(orgId: string, title: string, description: string, severity: IncidentSeverity, level: number): Promise<boolean> {
+  try {
+    const now = new Date();
+    const schedules = await prisma.onCallSchedule.findMany({
+      where: { orgId, active: true },
+      include: {
+        members: { include: { user: true }, orderBy: { order: 'asc' } },
+        escalationRules: { orderBy: { level: 'asc' } },
+        shifts: { where: { startAt: { lte: now }, endAt: { gt: now } }, orderBy: { startAt: 'desc' }, take: 1 },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const schedule = schedules.find((entry) => entry.members.length > 0);
+    if (!schedule) return false;
+    const rule = schedule?.escalationRules.find((entry) => entry.level === level);
+    if (!rule) return level === 1;
+
+    const currentUserId = schedule.shifts[0]?.userId;
+    const currentIndex = Math.max(0, schedule.members.findIndex((member) => member.userId === currentUserId));
+    const assigneeIndex = (currentIndex + Math.max(0, level - 1)) % schedule.members.length;
+    const assignee = schedule.members[assigneeIndex].user;
+    if (!assignee.isActive) return level === 1;
+
+    const channels = new Set(rule.channels);
+    const message = `🚨 PulseOps ALERT: ${title}\nSeverity: ${severity.toUpperCase()}\nDescription: ${description}`;
+    if (channels.has('email') && assignee.email) {
+      await dispatchEmailAlert(assignee.email, `[PulseOps ALERT] ${title}`, `<h2>PulseOps Incident Notification</h2><p><b>Severity:</b> ${severity}</p><p>${description}</p>`);
+    }
+    if (channels.has('sms') && assignee.phoneNumber) await dispatchSmsAlert(assignee.phoneNumber, message);
+    if (channels.has('whatsapp') && assignee.phoneNumber) await dispatchWhatsAppAlert(assignee.phoneNumber, message);
+    if (channels.has('phone') && assignee.phoneNumber && severity === 'critical') {
+      await dispatchVoiceCallAlert(assignee.phoneNumber, `Alert. PulseOps incident: ${title}. Please check your system immediately.`);
+    }
+    return true;
+  } catch (error) {
+    console.error(`Failed to dispatch on-call level ${level} notification:`, error instanceof Error ? error.message : 'Unknown error');
+    return level === 1;
   }
 }
 

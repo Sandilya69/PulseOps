@@ -20,6 +20,7 @@ import {
   Edit,
   Play,
   Pause,
+  RotateCw,
   ExternalLink,
   Save,
   X,
@@ -120,6 +121,7 @@ export default function ApisPage() {
   const [updating, setUpdating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
 
   const fetchApis = async () => {
     setLoading(true);
@@ -234,6 +236,22 @@ export default function ApisPage() {
       console.error("Failed to fetch checks:", error);
     } finally {
       setChecksLoading(false);
+    }
+  };
+
+  const handleRunCheck = async (apiData: MonitoredApi) => {
+    setCheckingId(apiData.id);
+    try {
+      const response = await api.post(`/organizations/${organization?.id}/apis/${apiData.id}/check`);
+      const result = response.data.data;
+      await fetchApis();
+      await handleViewChecks(apiData);
+      if (!result.isSuccess) alert(`Check completed: API returned HTTP ${result.responseStatus || 'no response'}. The saved alert rules were evaluated.`);
+    } catch (error) {
+      console.error('Failed to run API check:', error);
+      alert('Could not run this API check. Verify the endpoint and try again.');
+    } finally {
+      setCheckingId(null);
     }
   };
 
@@ -419,6 +437,14 @@ export default function ApisPage() {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleRunCheck(api)}
+                            disabled={!api.isActive || checkingId === api.id}
+                            className="p-2 rounded-lg text-[#06b6d4] hover:bg-[#06b6d4]/10 transition-colors disabled:opacity-50"
+                            title="Check now"
+                          >
+                            {checkingId === api.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCw className="w-4 h-4" />}
+                          </button>
                           <button
                             onClick={() => handleViewChecks(api)}
                             className="p-2 rounded-lg text-[#64748b] hover:text-white hover:bg-[#334155] transition-colors"

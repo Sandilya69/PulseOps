@@ -7,6 +7,7 @@
 
 import app from './app';
 import prisma from './lib/prisma';
+import { startApiMonitoringScheduler } from './services/apiMonitoring.scheduler';
 
 const PORT = parseInt(process.env.PORT || '5000', 10);
 
@@ -15,6 +16,7 @@ async function main() {
     // Test database connection
     await prisma.$connect();
     console.log('✅ Database connected successfully');
+    startApiMonitoringScheduler();
 
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`

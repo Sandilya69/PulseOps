@@ -112,6 +112,7 @@ const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const channelOptions = [
   { value: "push", label: "Push" },
   { value: "sms", label: "SMS" },
+  { value: "whatsapp", label: "WhatsApp" },
   { value: "email", label: "Email" },
   { value: "phone", label: "Phone Call" },
   { value: "slack", label: "Slack" },
@@ -158,7 +159,7 @@ export default function OnCallSchedulesPage() {
     handoffDay: 1,
     memberIds: [] as string[],
     escalationRules: [
-      { level: 1, delayMinutes: 0, channels: ["push", "sms"] },
+      { level: 1, delayMinutes: 0, channels: ["email", "whatsapp", "phone"] },
       { level: 2, delayMinutes: 5, channels: ["phone", "slack"] },
       { level: 3, delayMinutes: 15, channels: ["phone", "email", "pagerduty"] },
     ],
@@ -339,7 +340,7 @@ export default function OnCallSchedulesPage() {
       handoffDay: 1,
       memberIds: [],
       escalationRules: [
-        { level: 1, delayMinutes: 0, channels: ["push", "sms"] },
+        { level: 1, delayMinutes: 0, channels: ["email", "whatsapp", "phone"] },
         { level: 2, delayMinutes: 5, channels: ["phone", "slack"] },
         { level: 3, delayMinutes: 15, channels: ["phone", "email", "pagerduty"] },
       ],

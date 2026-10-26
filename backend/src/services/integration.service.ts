@@ -159,6 +159,11 @@ export async function dispatchWhatsAppAlert(phoneNumber: string, message: string
   return twilioService.sendWhatsApp(phoneNumber, message);
 }
 
+/** CORE LOGIC: Dispatch SMS Alert */
+export async function dispatchSmsAlert(phoneNumber: string, message: string) {
+  return twilioService.sendSms(phoneNumber, message);
+}
+
 /**
  * CORE LOGIC: Dispatch Voice Call Alert
  */
