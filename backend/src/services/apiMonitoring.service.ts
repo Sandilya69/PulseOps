@@ -88,8 +88,18 @@ export async function pingApi(orgId: string, apiId: string) {
   }
   const publicAddress = addresses.find((entry) => entry.family === 4 && isPublicIpv4(entry.address));
   if (!publicAddress) throw ApiError.badRequest('Monitored endpoint must resolve to a public IPv4 address');
-  const pinnedLookup = ((_hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
-    callback(null, publicAddress.address, 4);
+  // Node's Agent may request `all: true` (notably with auto family selection).
+  // In that mode the lookup callback must receive an address array; returning
+  // the scalar overload makes Node try to connect to an undefined address.
+  const pinnedLookup = ((_hostname: string, options: any, callback?: (...args: any[]) => void) => {
+    const lookupOptions = typeof options === 'function' ? {} : options || {};
+    const done = typeof options === 'function' ? options : callback;
+    if (!done) return;
+    if (lookupOptions.all) {
+      done(null, [{ address: publicAddress.address, family: 4 }]);
+      return;
+    }
+    done(null, publicAddress.address, 4);
   }) as any;
   const httpAgent = new HttpAgent({ lookup: pinnedLookup });
   const httpsAgent = new HttpsAgent({ lookup: pinnedLookup });
