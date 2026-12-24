@@ -501,6 +501,7 @@ model Incident {
   resolvedAt      DateTime?
   resolvedBy      String?          @db.Uuid
   rootCause       String?          @db.Text
+  analysis        Json?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
