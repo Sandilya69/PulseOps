@@ -8,6 +8,7 @@ import { ApiError } from '../middleware/errorHandler.middleware';
 import { activityLogService } from './activityLog.service';
 import axios from 'axios';
 import { createIncident, updateIncidentStatus } from './incident.service';
+import { analyzeIncident } from './incidentAnalysis.service';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { Agent as HttpAgent } from 'node:http';
@@ -191,6 +192,10 @@ export async function pingApi(orgId: string, apiId: string) {
       // Tie the alert to its incident in a searchable timeline entry (no schema migration required).
       await prisma.incidentTimelineEvent.create({
         data: { incidentId: incident.id, actorId: owner.ownerId, eventType: 'alert_triggered', content: `Alert event ${alert.id} triggered by rule ${rule.id}.` },
+      });
+      // Never hold up subsequent checks, notifications or recovery on a provider call.
+      void analyzeIncident(orgId, incident.id).catch(() => {
+        console.warn('Incident analysis could not be saved', incident.id);
       });
     } else if (!triggered && activeAlert) {
       await prisma.alert.update({ where: { id: activeAlert.id }, data: { resolvedAt: new Date() } });
