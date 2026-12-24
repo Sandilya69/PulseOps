@@ -4,6 +4,8 @@
 
 import { Request, Response, NextFunction } from 'express';
 import * as incidentService from '../services/incident.service';
+import { analyzeIncident } from '../services/incidentAnalysis.service';
+import { z } from 'zod';
 import { ApiError } from '../middleware/errorHandler.middleware';
 import { activityLogService } from '../services/activityLog.service';
 import { incidentFiltersSchema } from '../routes/schemas/incident.schemas';
@@ -11,6 +13,17 @@ import { incidentFiltersSchema } from '../routes/schemas/incident.schemas';
 function getParam(req: Request, key: string): string {
   const val = req.params[key];
   return Array.isArray(val) ? val[0] : val;
+}
+
+export async function generateAnalysis(req: Request, res: Response, next: NextFunction) {
+  try {
+    const id = z.string().uuid().safeParse(getParam(req, 'id'));
+    if (!id.success) throw ApiError.badRequest('Invalid incident ID');
+    const data = await analyzeIncident(req.user!.orgId, id.data);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
 }
 
 /**

@@ -3,6 +3,7 @@
 // ============================================
 
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { authenticateToken } from '../middleware/auth.middleware';
 import { authorizePermission, authorizeOrgAccess } from '../middleware/rbac.middleware';
 import { validate } from '../middleware/validate.middleware';
@@ -43,7 +44,19 @@ router.get(
   incidentController.getIncident
 );
 
-// PATCH /api/organizations/:orgId/incidents/:id/ack — Acknowledge incident
+// Refresh the incident snapshot. Viewers can read it via the detail route.
+router.post(
+  '/:orgId/incidents/:id/analysis',
+  authorizeOrgAccess,
+  authorizePermission('incident.acknowledge'),
+  rateLimit({
+    windowMs: 60_000, limit: 6, keyGenerator: req => req.user!.id,
+    message: { success: false, message: 'Wait a minute before refreshing analysis.' },
+  }),
+  incidentController.generateAnalysis
+);
+
+// Acknowledge an incident
 router.patch(
   '/:orgId/incidents/:id/ack',
   authorizeOrgAccess,

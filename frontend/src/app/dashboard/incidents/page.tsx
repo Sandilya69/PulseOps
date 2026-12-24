@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/axios";
+import { IncidentAnalyst, type Analysis } from "@/components/IncidentAnalyst";
 import { Button } from "@/components/ui/button";
 import {
   Loader2,
@@ -73,6 +74,7 @@ interface Incident {
     avatarUrl: string | null;
   } | null;
   timeline: TimelineEvent[];
+  analysis?: Analysis | null;
 }
 
 interface PaginatedResponse<T> {
@@ -195,12 +197,12 @@ export default function IncidentsPage() {
 
   useEffect(() => {
     fetchIncidents();
-  }, [page, statusFilter, severityFilter, search]);
+  }, [page, statusFilter, severityFilter, search, organization?.id]);
 
   const handleViewIncident = async (incidentId: string) => {
     try {
-      const res = await api.get<Incident>(`/organizations/${organization?.id}/incidents/${incidentId}`);
-      setSelectedIncident(res.data);
+      const res = await api.get<ApiResponse<Incident>>(`/organizations/${organization?.id}/incidents/${incidentId}`);
+      setSelectedIncident(res.data.data);
     } catch (error) {
       console.error("Failed to fetch incident:", error);
       alert("Failed to load incident details.");
@@ -211,12 +213,9 @@ export default function IncidentsPage() {
     if (!selectedIncident) return;
     setUpdatingStatus(selectedIncident.id);
     try {
-      await api.patch(
-        `/organizations/${organization?.id}/incidents/${selectedIncident.id}/${newStatus}`,
-        {}
-      );
-      const res = await api.get<Incident>(`/organizations/${organization?.id}/incidents/${selectedIncident.id}`);
-      setSelectedIncident(res.data);
+      const action = newStatus === "acknowledged" ? "ack" : "resolve";
+      await api.patch(`/organizations/${organization?.id}/incidents/${selectedIncident.id}/${action}`, { status: newStatus });
+      await handleViewIncident(selectedIncident.id);
       fetchIncidents();
     } catch (error) {
       console.error("Failed to update status:", error);
@@ -235,8 +234,7 @@ export default function IncidentsPage() {
         { content: newNote, isPublic: isPublicNote }
       );
       setNewNote("");
-      const res = await api.get<Incident>(`/organizations/${organization?.id}/incidents/${selectedIncident.id}`);
-      setSelectedIncident(res.data);
+      await handleViewIncident(selectedIncident.id);
     } catch (error) {
       console.error("Failed to add note:", error);
       alert("Failed to add note. Please try again.");
@@ -331,7 +329,7 @@ export default function IncidentsPage() {
     return `${Math.floor(mins / 60)}h ${mins % 60}min`;
   };
 
-  const availableStatuses: IncidentStatus[] = ["triggered", "acknowledged", "investigating", "resolved", "closed"];
+  const canRespond = ["owner", "admin", "member", "on_call_engineer"].includes(currentUserRole || "");
 
   return (
     <div className="space-y-6">
@@ -564,16 +562,17 @@ export default function IncidentsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {["owner", "admin", "member", "on_call_engineer"].includes(currentUserRole || "") && (
+                  {canRespond && !["resolved", "closed"].includes(selectedIncident.status) && (
                     <select
+                      aria-label="Update incident status"
                       value={selectedIncident.status}
                       onChange={e => handleStatusChange(e.target.value as IncidentStatus)}
                       disabled={updatingStatus === selectedIncident.id}
                       className="bg-[#0c0f1d] border border-[#334155] rounded-xl px-4 py-2 text-white focus:border-[#06b6d4] focus:outline-none transition-colors appearance-none text-sm"
                     >
-                      {availableStatuses.map(s => (
-                        <option key={s} value={s}>{statusLabels[s]}</option>
-                      ))}
+                      <option value={selectedIncident.status}>{statusLabels[selectedIncident.status]}</option>
+                      {selectedIncident.status === "triggered" && <option value="acknowledged">Acknowledge</option>}
+                      <option value="resolved">Resolve</option>
                     </select>
                   )}
                 </div>
@@ -591,6 +590,18 @@ export default function IncidentsPage() {
                     </div>
                   )}
                 </div>
+
+                <IncidentAnalyst
+                  key={selectedIncident.id}
+                  orgId={selectedIncident.orgId}
+                  incidentId={selectedIncident.id}
+                  linked={!!selectedIncident.apiId}
+                  canRespond={canRespond}
+                  status={selectedIncident.status}
+                  analysis={selectedIncident.analysis}
+                  onResult={analysis => setSelectedIncident(current =>
+                    current?.id === selectedIncident.id ? { ...current, analysis } : current)}
+                />
 
                 {/* Metadata */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

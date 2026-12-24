@@ -20,6 +20,9 @@ export async function createIncident(
   userId: string,
   data: { title: string; description: string; severity: IncidentSeverity; apiId?: string }
 ) {
+  if (data.apiId && !await prisma.monitoredApi.findFirst({
+    where: { id: data.apiId, orgId }, select: { id: true },
+  })) throw ApiError.notFound('Monitored API');
   const incident = await prisma.incident.create({
     data: {
       orgId,
@@ -87,6 +90,7 @@ export async function listIncidents(
 
   const [incidents, total] = await Promise.all([
     prisma.incident.findMany({
+      omit: { analysis: true },
       where,
       include: {
         api: { select: { name: true } },
