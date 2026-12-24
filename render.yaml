@@ -14,7 +14,7 @@ services:
     buildCommand: npm ci --include=dev && npx prisma generate && npm run build
     startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /api/health
-    autoDeployTrigger: off
+    autoDeployTrigger: "off"
     envVars:
       - key: NODE_ENV
         value: production
@@ -61,9 +61,9 @@ services:
     region: singapore
     rootDir: frontend
     buildCommand: npm ci --include=dev && npm run build
-    startCommand: npx next start -p 10000
+    startCommand: npx next start -H 0.0.0.0 -p "$PORT"
     healthCheckPath: /login
-    autoDeployTrigger: off
+    autoDeployTrigger: "off"
     envVars:
       - key: NODE_ENV
         value: production
@@ -75,7 +75,7 @@ services:
           name: pulseops-api
           envVarKey: RENDER_EXTERNAL_URL
       - key: NEXT_PUBLIC_API_URL
-        sync: false
+        value: /api
       - key: NEXT_PUBLIC_GOOGLE_CLIENT_ID
         sync: false
       - key: NEXT_PUBLIC_GITHUB_CLIENT_ID

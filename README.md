@@ -2,6 +2,14 @@
 
 PulseOps is an incident and operations dashboard for monitoring services, managing incidents and alerts, and coordinating on-call response. The project is a Next.js frontend with an Express, TypeScript, and Prisma API backed by PostgreSQL.
 
+[Render deployment and database upgrade checks](docs/RENDER.md)
+ 
+## AI Incident Analyst
+
+[Setup, architecture, screenshots and reproducible tests](docs/INCIDENT_ANALYST.md) · [Dashboard preview](docs/downtime.png)
+
+Open a linked incident to inspect monitor evidence, possible causes and troubleshooting steps. Local rules work without credentials. To enable Gemini, configure GEMINI_API_KEY and GEMINI_MODEL on the backend.
+
 ## Project layout
 
 - `frontend/` — Next.js web application

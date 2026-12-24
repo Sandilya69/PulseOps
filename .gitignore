@@ -52,17 +52,10 @@ coverage/
 tmp/
 temp/
 
-# Prisma
-prisma/migrations/
 
 # Generated files
 *.generated.ts
-# Track this security migration while leaving generated migration artifacts ignored.
-!backend/prisma/
-!backend/prisma/migrations/
-backend/prisma/migrations/*
-!backend/prisma/migrations/20261023000000_add_user_token_version/
-!backend/prisma/migrations/20261023000000_add_user_token_version/migration.sql
+# Commit Prisma SQL history so clean deployments can build the schema.
 
 !.env.example
 !backend/.env.example
