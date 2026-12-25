@@ -1,291 +1,159 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import prisma from '../lib/prisma';
-import { 
-  createIncident, 
-  getIncidents, 
-  getIncidentById, 
-  acknowledgeIncident, 
-  resolveIncident,
-  addTimelineEvent,
-  getIncidentTimeline,
-  getIncidentStats
-} from './incident.service';
-import { activityLogService } from './activityLog.service';
-
-const mockPrisma = prisma as any;
-
-describe('Incident Service', () => {
-  const mockUser = {
-    id: 'user-1',
-    orgId: 'org-1',
-    email: 'user@example.com',
-    name: 'Test User',
-    role: 'member',
-    isActive: true,
-  };
-
-  const mockApi = {
-    id: 'api-1',
-    orgId: 'org-1',
-    name: 'Payment API',
-    endpointUrl: 'https://api.example.com/payment',
-  };
-
-  const mockIncident = {
-    id: 'incident-1',
-    orgId: 'org-1',
-    apiId: 'api-1',
-    title: 'Payment API Down',
-    description: 'Payment API returning 500 errors',
-    severity: 'critical',
-    status: 'triggered',
-    triggeredAt: new Date(),
-    acknowledgedAt: null,
-    acknowledgedBy: null,
-    resolvedAt: null,
-    resolvedBy: null,
-    rootCause: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    api: mockApi,
-    acknowledger: null,
-    resolver: null,
-    timeline: [],
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
+import { it, vi, expect, beforeEach } from 'vitest';
+import db from '../lib/prisma';
+import * as s from './incident.service';
+const input = {
+  title: 'Checkout',
+  severity: 'high',
+  description: 'Unavailable',
+} as const;
+const incident = {
+  id: 'i',
+  orgId: 'org',
+  status: 'triggered',
+  ...input,
+} as const;
+const find = vi.mocked(db.incident.findFirst, { partial: true });
+const timeline = db.incidentTimelineEvent;
+beforeEach(() => {
+  find.mockResolvedValue(incident);
+  vi.mocked(db.incident.create, { partial: true }).mockResolvedValue(incident);
+  vi.mocked(db.incident.update, { partial: true }).mockResolvedValue(incident);
+  vi.mocked(timeline.create, { partial: true }).mockResolvedValue({
+    id: 'event',
   });
-
-  describe('createIncident', () => {
-    it('should create incident successfully', async () => {
-      mockPrisma.incident.create.mockResolvedValue(mockIncident);
-      mockPrisma.incidentTimelineEvent.create.mockResolvedValue({
-        id: 'timeline-1',
-        incidentId: 'incident-1',
-        actorId: null,
-        eventType: 'incident_triggered',
-        content: 'Incident triggered: Payment API Down',
-        isPublic: true,
-        createdAt: new Date(),
-      });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await createIncident({
-        orgId: 'org-1',
-        apiId: 'api-1',
-        title: 'Payment API Down',
-        description: 'Payment API returning 500 errors',
-        severity: 'critical',
-      });
-
-      expect(result).toEqual(mockIncident);
-      expect(mockPrisma.incident.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            orgId: 'org-1',
-            apiId: 'api-1',
-            title: 'Payment API Down',
-            severity: 'critical',
-            status: 'triggered',
-          }),
-        })
-      );
+});
+it.each([undefined, 'api'])(
+  'creates an incident and first event for monitor %s',
+  async (apiId) => {
+    vi.mocked(db.monitoredApi.findFirst, { partial: true }).mockResolvedValue({
+      id: 'api',
     });
-
-    it('should create incident without apiId', async () => {
-      const incidentNoApi = { ...mockIncident, apiId: null, api: null };
-      mockPrisma.incident.create.mockResolvedValue(incidentNoApi);
-      mockPrisma.incidentTimelineEvent.create.mockResolvedValue({});
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await createIncident({
-        orgId: 'org-1',
-        title: 'Manual Incident',
-        description: 'Manually created',
-        severity: 'high',
-      });
-
-      expect(result.apiId).toBeNull();
+    expect(await s.createIncident('org', 'u', { ...input, apiId })).toEqual(
+      incident,
+    );
+    expect(db.incident.create).toHaveBeenCalledWith({
+      data: { ...input, apiId, orgId: 'org', status: 'triggered' },
     });
+    expect(timeline.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorId: 'u',
+        incidentId: 'i',
+        eventType: 'status_change',
+      }),
+    });
+  },
+);
+it('requires a linked monitor in the same org', async () => {
+  await expect(
+    s.createIncident('org', 'u', { ...input, apiId: 'foreign' }),
+  ).rejects.toMatchObject({ statusCode: 404 });
+  expect(db.monitoredApi.findFirst).toHaveBeenCalledWith(
+    expect.objectContaining({ where: { id: 'foreign', orgId: 'org' } }),
+  );
+  expect(db.incident.create).not.toHaveBeenCalled();
+});
+it.each([
+  { status: 'triggered' },
+  { severity: 'high' },
+  { apiId: 'a' },
+] as const)('filters the page and count by %j', async (filters) => {
+  vi.mocked(db.incident.count).mockResolvedValue(5);
+  expect(await s.listIncidents('org', filters, { page: 2, limit: 3 })).toEqual({
+    incidents: [],
+    total: 5,
   });
-
-  describe('getIncidents', () => {
-    it('should return paginated incidents', async () => {
-      mockPrisma.incident.findMany.mockResolvedValue([mockIncident]);
-      mockPrisma.incident.count.mockResolvedValue(1);
-
-      const result = await getIncidents('org-1', { page: 1, limit: 20 });
-
-      expect(result.data).toHaveLength(1);
-      expect(result.meta).toEqual({ page: 1, limit: 20, total: 1, totalPages: 1 });
+  const where = { orgId: 'org', ...filters };
+  expect(db.incident.count).toHaveBeenCalledWith({ where });
+  expect(db.incident.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where,
+      omit: { analysis: true },
+      skip: 3,
+      take: 3,
+    }),
+  );
+});
+it('loads detail with timeline in organization scope', async () => {
+  expect(await s.getIncidentById('org', 'i')).toEqual(incident);
+  expect(find).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { orgId: 'org', id: 'i' },
+      include: expect.objectContaining({ timeline: expect.any(Object) }),
+    }),
+  );
+});
+it.each(['acknowledged', 'resolved'] as const)(
+  'records actor and timestamp for %s',
+  async (status) => {
+    await s.updateIncidentStatus('org', 'i', 'u', status, 'review');
+    expect(db.incident.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status,
+          [status + 'By']: 'u',
+          [status + 'At']: expect.any(Date),
+        }),
+      }),
+    );
+    expect(timeline.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        content: 'review',
+        eventType: 'status_change',
+      }),
     });
-
-    it('should filter by status', async () => {
-      mockPrisma.incident.findMany.mockResolvedValue([mockIncident]);
-      mockPrisma.incident.count.mockResolvedValue(1);
-
-      await getIncidents('org-1', { page: 1, limit: 20, status: 'triggered' });
-
-      expect(mockPrisma.incident.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ orgId: 'org-1', status: 'triggered' }),
-        })
-      );
-    });
-
-    it('should filter by severity', async () => {
-      mockPrisma.incident.findMany.mockResolvedValue([mockIncident]);
-      mockPrisma.incident.count.mockResolvedValue(1);
-
-      await getIncidents('org-1', { page: 1, limit: 20, severity: 'critical' });
-
-      expect(mockPrisma.incident.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ orgId: 'org-1', severity: 'critical' }),
-        })
-      );
-    });
+  },
+);
+it('preserves first acknowledgement', async () => {
+  find.mockResolvedValue({
+    ...incident,
+    acknowledgedAt: new Date(),
+    acknowledgedBy: 'first',
   });
-
-  describe('getIncidentById', () => {
-    it('should return incident with relations', async () => {
-      const incidentWithRelations = { ...mockIncident, timeline: [], integrationLogs: [] };
-      mockPrisma.incident.findUnique.mockResolvedValue(incidentWithRelations);
-
-      const result = await getIncidentById('incident-1', 'org-1');
-
-      expect(result).toEqual(incidentWithRelations);
-    });
-  });
-
-  describe('acknowledgeIncident', () => {
-    it('should acknowledge incident', async () => {
-      const acknowledgedIncident = { 
-        ...mockIncident, 
-        status: 'acknowledged', 
-        acknowledgedAt: new Date(), 
-        acknowledgedBy: 'user-1',
-        acknowledger: mockUser,
-      };
-      mockPrisma.incident.findUnique.mockResolvedValue(mockIncident);
-      mockPrisma.incident.update.mockResolvedValue(acknowledgedIncident);
-      mockPrisma.incidentTimelineEvent.create.mockResolvedValue({});
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await acknowledgeIncident('incident-1', 'org-1', 'user-1');
-
-      expect(result.status).toBe('acknowledged');
-      expect(result.acknowledgedBy).toBe('user-1');
-      expect(result.acknowledgedAt).toBeInstanceOf(Date);
-    });
-
-    it('should throw if already acknowledged', async () => {
-      mockPrisma.incident.findUnique.mockResolvedValue({ 
-        ...mockIncident, 
-        status: 'acknowledged', 
-        acknowledgedAt: new Date() 
-      });
-
-      await expect(acknowledgeIncident('incident-1', 'org-1', 'user-1'))
-        .rejects.toMatchObject({ statusCode: 400, code: 'BAD_REQUEST' });
-    });
-  });
-
-  describe('resolveIncident', () => {
-    it('should resolve incident with root cause', async () => {
-      const resolvedIncident = { 
-        ...mockIncident, 
-        status: 'resolved', 
-        resolvedAt: new Date(), 
-        resolvedBy: 'user-1',
-        rootCause: 'Database connection pool exhausted',
-        resolver: mockUser,
-      };
-      mockPrisma.incident.findUnique.mockResolvedValue({ ...mockIncident, status: 'acknowledged' });
-      mockPrisma.incident.update.mockResolvedValue(resolvedIncident);
-      mockPrisma.incidentTimelineEvent.create.mockResolvedValue({});
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await resolveIncident('incident-1', 'org-1', 'user-1', 'Database connection pool exhausted');
-
-      expect(result.status).toBe('resolved');
-      expect(result.resolvedBy).toBe('user-1');
-      expect(result.rootCause).toBe('Database connection pool exhausted');
-    });
-  });
-
-  describe('addTimelineEvent', () => {
-    it('should add public timeline event', async () => {
-      mockPrisma.incident.findUnique.mockResolvedValue(mockIncident);
-      mockPrisma.incidentTimelineEvent.create.mockResolvedValue({
-        id: 'timeline-1',
-        incidentId: 'incident-1',
-        actorId: 'user-1',
+  await s.updateIncidentStatus('org', 'i', 'u', 'acknowledged');
+  const data = vi.mocked(db.incident.update).mock.calls[0][0].data;
+  expect(data).not.toHaveProperty('acknowledgedAt');
+  expect(data).not.toHaveProperty('acknowledgedBy');
+});
+it.each(['status', 'timeline', 'note'])(
+  'refuses %s for a missing incident',
+  async (op) => {
+    find.mockResolvedValue(null);
+    await expect(
+      op === 'timeline'
+        ? s.getIncidentTimeline('org', 'i')
+        : op === 'note'
+          ? s.addTimelineEvent('org', 'i', 'u', 'note', false)
+          : s.updateIncidentStatus('org', 'i', 'u', 'resolved'),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(timeline.create).not.toHaveBeenCalled();
+  },
+);
+it.each([true, false])('keeps note visibility %s', async (isPublic) => {
+  await s.addTimelineEvent('org', 'i', 'u', 'note', isPublic);
+  expect(timeline.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        incidentId: 'i',
+        actorId: 'u',
+        content: 'note',
+        isPublic,
         eventType: 'note_added',
-        content: 'Investigating database connections',
-        isPublic: true,
-        createdAt: new Date(),
-      });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await addTimelineEvent('incident-1', 'org-1', 'user-1', 'note_added', 'Investigating database connections', true);
-
-      expect(result.isPublic).toBe(true);
-      expect(result.content).toBe('Investigating database connections');
-    });
-
-    it('should add internal timeline event', async () => {
-      mockPrisma.incident.findUnique.mockResolvedValue(mockIncident);
-      mockPrisma.incidentTimelineEvent.create.mockResolvedValue({
-        id: 'timeline-1',
-        incidentId: 'incident-1',
-        actorId: 'user-1',
-        eventType: 'internal_note',
-        content: 'Internal: checking logs',
-        isPublic: false,
-        createdAt: new Date(),
-      });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await addTimelineEvent('incident-1', 'org-1', 'user-1', 'internal_note', 'Internal: checking logs', false);
-
-      expect(result.isPublic).toBe(false);
-    });
-  });
-
-  describe('getIncidentTimeline', () => {
-    it('should return timeline events', async () => {
-      const timelineEvents = [
-        { id: 't1', incidentId: 'incident-1', eventType: 'incident_triggered', content: 'Triggered', isPublic: true, createdAt: new Date() },
-        { id: 't2', incidentId: 'incident-1', eventType: 'acknowledged', content: 'Acknowledged', isPublic: true, createdAt: new Date() },
-      ];
-      mockPrisma.incidentTimelineEvent.findMany.mockResolvedValue(timelineEvents);
-
-      const result = await getIncidentTimeline('incident-1', 'org-1');
-
-      expect(result).toEqual(timelineEvents);
-    });
-  });
-
-  describe('getIncidentStats', () => {
-    it('should return incident statistics', async () => {
-      mockPrisma.incident.count
-        .mockResolvedValueOnce(10)  // total
-        .mockResolvedValueOnce(2)   // triggered
-        .mockResolvedValueOnce(3)   // acknowledged
-        .mockResolvedValueOnce(1)   // investigating
-        .mockResolvedValueOnce(4);  // resolved
-
-      const result = await getIncidentStats('org-1');
-
-      expect(result).toEqual({
-        total: 10,
-        triggered: 2,
-        acknowledged: 3,
-        investigating: 1,
-        resolved: 4,
-      });
-    });
+      }),
+    }),
+  );
+});
+it('returns chronological events', async () => {
+  await s.getIncidentTimeline('org', 'i');
+  expect(timeline.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { incidentId: 'i' },
+      orderBy: { createdAt: 'asc' },
+    }),
+  );
+});
+it('counts triggered incidents within org', async () => {
+  await s.countIncidents('org', { status: 'triggered' });
+  expect(db.incident.count).toHaveBeenCalledWith({
+    where: { orgId: 'org', status: 'triggered' },
   });
 });

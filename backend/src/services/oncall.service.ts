@@ -268,7 +268,7 @@ export async function generateShifts(
   const [hh, mm] = schedule.handoffTime.split(':').map(Number);
 
   // Find next handoff day
-  let nextHandoff = new Date(now);
+  const nextHandoff = new Date(now);
   nextHandoff.setUTCHours(hh, mm, 0, 0);
   const dayDiff = (handoffDay - nextHandoff.getUTCDay() + 7) % 7;
   nextHandoff.setUTCDate(nextHandoff.getUTCDate() + dayDiff);

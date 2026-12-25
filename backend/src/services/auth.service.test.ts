@@ -1,313 +1,192 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import prisma from '../lib/prisma';
-import { signup, login, refreshToken, logout, getMe, googleOAuth, githubOAuth } from './auth.service';
-import { hashPassword, comparePassword } from '../utils/hash';
-import { generateTokens, verifyRefreshToken } from '../utils/jwt';
-import { generateUniqueSlug } from '../utils/slug';
-import { activityLogService } from './activityLog.service';
+import { it, vi, expect, beforeAll, beforeEach } from 'vitest';
 import axios from 'axios';
-
-const mockPrisma = prisma as any;
-
-describe('Auth Service', () => {
-  const mockUser = {
-    id: 'test-user-id',
-    orgId: 'test-org-id',
-    email: 'test@example.com',
-    name: 'Test User',
-    passwordHash: 'hashed_password123',
-    role: 'owner',
-    isActive: true,
-    lastLoginAt: null,
-    lastActiveAt: null,
-    avatarUrl: null,
-    onboardingCompleted: false,
-    organization: {
-      id: 'test-org-id',
-      name: 'Test Org',
-      slug: 'test-org',
-      subscriptionTier: 'free',
-    },
-    notificationSettings: {},
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
-
-  const mockOrg = {
-    id: 'test-org-id',
-    name: 'Test Org',
-    slug: 'test-org',
-    ownerId: 'test-user-id',
-    subscriptionTier: 'free',
-    subscriptionStatus: 'active',
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
+import db from '../lib/prisma';
+import { hashPassword, comparePassword } from '../utils/hash';
+import { generateTokens, verifyAccessToken } from '../utils/jwt';
+import {
+  signup,
+  login,
+  refreshToken,
+  logout,
+  getMe,
+  googleOAuth,
+  githubOAuth,
+} from './auth.service';
+const org = { id: 'org', name: 'Example', slug: 'example' };
+const input = {
+  name: 'Tester',
+  email: 'test@example.invalid',
+  password: 'TestPassword1!',
+};
+const user = {
+  id: 'u',
+  orgId: org.id,
+  name: input.name,
+  email: input.email,
+  role: 'owner' as const,
+  isActive: true,
+  tokenVersion: 1,
+  organization: org,
+  passwordHash: '',
+};
+const find = vi.mocked(db.user.findUnique, { partial: true });
+const stored = vi.mocked(db.refreshToken.findUnique, { partial: true });
+const valid = {
+  userId: 'u',
+  expiresAt: new Date(Date.now() + 600000),
+  revokedAt: null,
+};
+const token = () =>
+  generateTokens({ userId: 'u', orgId: 'org', role: 'owner', tokenVersion: 1 })
+    .refreshToken;
+beforeAll(async () => {
+  user.passwordHash = await hashPassword(input.password);
+});
+beforeEach(() => {
+  find.mockResolvedValue(user);
+  vi.mocked(db.organization.create, { partial: true }).mockResolvedValue(org);
+  vi.mocked(db.user.create, { partial: true }).mockResolvedValue(user);
+  stored.mockResolvedValue(valid);
+});
+it('creates an owner, hashes the password and stores only the refresh hash', async () => {
+  find.mockResolvedValueOnce(null);
+  const result = await signup(input);
+  expect(result.user.role).toBe('owner');
+  expect(result.user).not.toHaveProperty('passwordHash');
+  const data = vi.mocked(db.user.create).mock.calls[0][0].data;
+  expect(await comparePassword(input.password, data.passwordHash)).toBe(true);
+  const saved = vi.mocked(db.refreshToken.create).mock.calls[0][0].data;
+  expect(saved.tokenHash).not.toEqual(result.tokens.refreshToken);
+  expect(saved.tokenHash).toHaveLength(64);
+});
+it('rejects duplicate signup', async () => {
+  await expect(signup(input)).rejects.toMatchObject({ statusCode: 409 });
+  expect(db.user.create).not.toHaveBeenCalled();
+});
+it('uses a custom organization name', async () => {
+  find.mockResolvedValueOnce(null);
+  await signup({ ...input, organizationName: 'Custom' });
+  expect(db.organization.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({ name: 'Custom' }),
   });
-
-  describe('signup', () => {
-    it('should create user and organization successfully', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue(null);
-      mockPrisma.$transaction.mockImplementation(async (cb) => {
-        const mockTx = {
-          organization: {
-            create: vi.fn().mockResolvedValue({ id: 'test-org-id', name: "Test User's Organization", slug: 'test-user-organization-abc123' }),
-            update: vi.fn().mockResolvedValue({}),
-          },
-          user: {
-            create: vi.fn().mockResolvedValue({ id: 'test-user-id', email: 'test@example.com', name: 'Test User', role: 'owner', orgId: 'test-org-id' }),
-          },
-          notificationPreference: {
-            create: vi.fn().mockResolvedValue({ userId: 'test-user-id' }),
-          },
-        };
-        return cb(mockTx);
-      });
-      (generateTokens as any).mockReturnValue({ accessToken: 'access-token', refreshToken: 'refresh-token' });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await signup({ name: 'Test User', email: 'test@example.com', password: 'password123' });
-
-      expect(result.user).toBeDefined();
-      expect(result.user.email).toBe('test@example.com');
-      expect(result.user.role).toBe('owner');
-      expect(result.organization).toBeDefined();
-      expect(result.tokens).toBeDefined();
-      expect(result.tokens.accessToken).toBe('access-token');
-      expect(result.tokens.refreshToken).toBe('refresh-token');
-    });
-
-    it('should throw conflict error if email already exists', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue({ id: 'existing-user', email: 'test@example.com' });
-
-      await expect(signup({ name: 'Test User', email: 'test@example.com', password: 'password123' }))
-        .rejects.toMatchObject({ statusCode: 409, code: 'CONFLICT' });
-    });
-
-    it('should use custom organization name if provided', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue(null);
-      mockPrisma.$transaction.mockImplementation(async (cb) => {
-        const mockTx = {
-          organization: {
-            create: vi.fn().mockResolvedValue({ id: 'test-org-id', name: 'Custom Org', slug: 'custom-org-abc123' }),
-            update: vi.fn().mockResolvedValue({}),
-          },
-          user: {
-            create: vi.fn().mockResolvedValue({ id: 'test-user-id', email: 'test@example.com', name: 'Test User', role: 'owner', orgId: 'test-org-id' }),
-          },
-          notificationPreference: {
-            create: vi.fn().mockResolvedValue({ userId: 'test-user-id' }),
-          },
-        };
-        return cb(mockTx);
-      });
-      (generateTokens as any).mockReturnValue({ accessToken: 'access-token', refreshToken: 'refresh-token' });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await signup({ name: 'Test User', email: 'test@example.com', password: 'password123', organizationName: 'Custom Org' });
-
-      expect(result.organization.name).toBe('Custom Org');
-    });
+});
+it('signs in, records login and rotates sessions', async () => {
+  const r = await login(input);
+  expect(verifyAccessToken(r.tokens.accessToken)).toMatchObject({
+    userId: 'u',
+    tokenVersion: 1,
   });
-
-  describe('login', () => {
-    it('should login successfully with correct credentials', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-      (comparePassword as any).mockResolvedValue(true);
-      mockPrisma.user.update.mockResolvedValue({});
-      (generateTokens as any).mockReturnValue({ accessToken: 'access-token', refreshToken: 'refresh-token' });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await login({ email: 'test@example.com', password: 'password123' });
-
-      expect(result.user).toBeDefined();
-      expect(result.user.email).toBe('test@example.com');
-      expect(result.tokens).toBeDefined();
-      expect(mockPrisma.user.update).toHaveBeenCalledWith({
-        where: { id: mockUser.id },
-        data: expect.objectContaining({ lastLoginAt: expect.any(Date), lastActiveAt: expect.any(Date) }),
-      });
-    });
-
-    it('should throw unauthorized if user not found', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue(null);
-
-      await expect(login({ email: 'nonexistent@example.com', password: 'password123' }))
-        .rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
-    });
-
-    it('should throw forbidden if user is deactivated', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue({ ...mockUser, isActive: false });
-
-      await expect(login({ email: 'test@example.com', password: 'password123' }))
-        .rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
-    });
-
-    it('should throw unauthorized if password is incorrect', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-      (comparePassword as any).mockResolvedValue(false);
-
-      await expect(login({ email: 'test@example.com', password: 'wrongpassword' }))
-        .rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
-    });
+  expect(db.refreshToken.updateMany).toHaveBeenCalled();
+  expect(db.user.update).toHaveBeenCalledWith({
+    where: { id: 'u' },
+    data: expect.objectContaining({ lastLoginAt: expect.any(Date) }),
   });
-
-  describe('refreshToken', () => {
-    it('should generate new tokens with valid refresh token', async () => {
-      (verifyRefreshToken as any).mockReturnValue({ userId: 'test-user-id', orgId: 'test-org-id', role: 'owner' });
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-      (generateTokens as any).mockReturnValue({ accessToken: 'new-access-token', refreshToken: 'new-refresh-token' });
-
-      const result = await refreshToken('valid-refresh-token');
-
-      expect(result.accessToken).toBe('new-access-token');
-      expect(result.refreshToken).toBe('new-refresh-token');
-    });
-
-    it('should throw unauthorized for invalid refresh token', async () => {
-      (verifyRefreshToken as any).mockReturnValue(null);
-
-      await expect(refreshToken('invalid-token'))
-        .rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
-    });
-
-    it('should throw unauthorized if user no longer exists', async () => {
-      (verifyRefreshToken as any).mockReturnValue({ userId: 'test-user-id', orgId: 'test-org-id', role: 'owner' });
-      mockPrisma.user.findUnique.mockResolvedValue(null);
-
-      await expect(refreshToken('valid-refresh-token'))
-        .rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
-    });
-
-    it('should throw unauthorized if user is deactivated', async () => {
-      (verifyRefreshToken as any).mockReturnValue({ userId: 'test-user-id', orgId: 'test-org-id', role: 'owner' });
-      mockPrisma.user.findUnique.mockResolvedValue({ ...mockUser, isActive: false });
-
-      await expect(refreshToken('valid-refresh-token'))
-        .rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
-    });
+});
+it('rejects unknown accounts', async () => {
+  find.mockResolvedValueOnce(null);
+  await expect(login(input)).rejects.toMatchObject({ statusCode: 401 });
+});
+it('rejects inactive accounts', async () => {
+  find.mockResolvedValueOnce({ ...user, isActive: false });
+  await expect(login(input)).rejects.toMatchObject({ statusCode: 403 });
+});
+it('rejects incorrect passwords', async () => {
+  await expect(login({ ...input, password: 'wrong' })).rejects.toMatchObject({
+    statusCode: 401,
   });
-
-  describe('logout', () => {
-    it('should log activity', async () => {
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      await logout('test-user-id', 'test-org-id');
-
-      expect(activityLogService.log).toHaveBeenCalledWith({
-        orgId: 'test-org-id',
-        userId: 'test-user-id',
-        action: 'user.logout',
-        resourceType: 'user',
-        resourceId: 'test-user-id',
-      });
+});
+it('revokes and replaces a valid refresh token', async () => {
+  const t = token();
+  expect((await refreshToken(t)).refreshToken).not.toBe(t);
+  expect(db.refreshToken.updateMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({ revokedAt: null, userId: 'u' }),
+    }),
+  );
+});
+it('rejects invalid tokens', async () => {
+  await expect(refreshToken('bad')).rejects.toMatchObject({ statusCode: 401 });
+  expect(stored).not.toHaveBeenCalled();
+});
+it.each([null, { ...user, isActive: false }, { ...user, tokenVersion: 2 }])(
+  'rejects an unavailable or revoked user %#!',
+  async (value) => {
+    find.mockResolvedValueOnce(value);
+    await expect(refreshToken(token())).rejects.toMatchObject({
+      statusCode: 401,
     });
+  },
+);
+it.each([
+  null,
+  { ...valid, revokedAt: new Date() },
+  { ...valid, expiresAt: new Date(0) },
+])('rejects unusable sessions %#', async (value) => {
+  stored.mockResolvedValueOnce(value);
+  await expect(refreshToken(token())).rejects.toMatchObject({
+    statusCode: 401,
   });
-
-  describe('getMe', () => {
-    it('should return user profile', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const result = await getMe('test-user-id');
-
-      expect(result).toEqual(mockUser);
-      expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: 'test-user-id' },
-        select: expect.any(Object),
-      });
-    });
+});
+it('stops when a concurrent request consumed the token', async () => {
+  vi.mocked(db.refreshToken.updateMany).mockResolvedValueOnce({ count: 0 });
+  await expect(refreshToken(token())).rejects.toMatchObject({
+    statusCode: 401,
   });
-
-  describe('googleOAuth', () => {
-    it('should create new user and org for new email', async () => {
-      (axios.get as any).mockResolvedValue({ data: { email: 'new@example.com', name: 'New User', picture: 'https://example.com/avatar.jpg' } });
-      mockPrisma.user.findUnique.mockResolvedValue(null);
-      mockPrisma.$transaction.mockImplementation(async (cb) => {
-        const mockTx = {
-          organization: {
-            create: vi.fn().mockResolvedValue({ id: 'new-org-id', name: "New User's Workspace", slug: 'new-user-workspace-abc123' }),
-            update: vi.fn().mockResolvedValue({}),
-          },
-          user: {
-            create: vi.fn().mockResolvedValue({ id: 'new-user-id', email: 'new@example.com', name: 'New User', role: 'owner', orgId: 'new-org-id', avatarUrl: 'https://example.com/avatar.jpg' }),
-          },
-          notificationPreference: {
-            create: vi.fn().mockResolvedValue({}),
-          },
-        };
-        return cb(mockTx);
-      });
-      (generateTokens as any).mockReturnValue({ accessToken: 'access-token', refreshToken: 'refresh-token' });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await googleOAuth('valid-google-access-token');
-
-      expect(result.user.email).toBe('new@example.com');
-      expect(result.user.role).toBe('owner');
-      expect(result.tokens).toBeDefined();
-    });
-
-    it('should login existing user', async () => {
-      (axios.get as any).mockResolvedValue({ data: { email: 'test@example.com', name: 'Test User', picture: 'https://example.com/avatar.jpg' } });
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-      (generateTokens as any).mockReturnValue({ accessToken: 'access-token', refreshToken: 'refresh-token' });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await googleOAuth('valid-google-access-token');
-
-      expect(result.user.email).toBe('test@example.com');
-      expect(result.tokens).toBeDefined();
-    });
-
-    it('should throw error for invalid Google token', async () => {
-      (axios.get as any).mockResolvedValue({ data: { name: 'No Email' } });
-
-      await expect(googleOAuth('invalid-token'))
-        .rejects.toMatchObject({ statusCode: 400, code: 'BAD_REQUEST' });
-    });
+  expect(db.refreshToken.create).not.toHaveBeenCalled();
+});
+it('logs out and revokes sessions', async () => {
+  await logout('u', 'org');
+  expect(db.user.update).toHaveBeenCalledWith({
+    where: { id: 'u' },
+    data: { tokenVersion: { increment: 1 } },
   });
-
-  describe('githubOAuth', () => {
-    it('should create new user and org for new email', async () => {
-      (axios.post as any).mockResolvedValue({ data: { access_token: 'github-access-token' } });
-      (axios.get as any)
-        .mockResolvedValueOnce({ data: { name: 'GitHub User', login: 'githubuser', avatar_url: 'https://github.com/avatar.jpg' } })
-        .mockResolvedValueOnce({ data: [{ email: 'github@example.com', primary: true }] });
-      mockPrisma.user.findUnique.mockResolvedValue(null);
-      mockPrisma.$transaction.mockImplementation(async (cb) => {
-        const mockTx = {
-          organization: {
-            create: vi.fn().mockResolvedValue({ id: 'new-org-id', name: "GitHub User's Workspace", slug: 'github-user-workspace-abc123' }),
-            update: vi.fn().mockResolvedValue({}),
-          },
-          user: {
-            create: vi.fn().mockResolvedValue({ id: 'new-user-id', email: 'github@example.com', name: 'GitHub User', role: 'owner', orgId: 'new-org-id', avatarUrl: 'https://github.com/avatar.jpg' }),
-          },
-          notificationPreference: {
-            create: vi.fn().mockResolvedValue({}),
-          },
-        };
-        return cb(mockTx);
-      });
-      (generateTokens as any).mockReturnValue({ accessToken: 'access-token', refreshToken: 'refresh-token' });
-      (activityLogService.log as any).mockResolvedValue(undefined);
-
-      const result = await githubOAuth('github-code');
-
-      expect(result.user.email).toBe('github@example.com');
-      expect(result.user.role).toBe('owner');
-      expect(result.tokens).toBeDefined();
-    });
-
-    it('should throw error if no primary email', async () => {
-      (axios.post as any).mockResolvedValue({ data: { access_token: 'github-access-token' } });
-      (axios.get as any)
-        .mockResolvedValueOnce({ data: { name: 'GitHub User', login: 'githubuser', avatar_url: 'https://github.com/avatar.jpg' } })
-        .mockResolvedValueOnce({ data: [{ email: 'private@example.com', primary: false }] });
-
-      await expect(githubOAuth('github-code'))
-        .rejects.toMatchObject({ statusCode: 400, code: 'BAD_REQUEST' });
-    });
+  expect(db.activityLog.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({ action: 'user.logout' }),
   });
+});
+it('selects profile data without passwords', async () => {
+  expect(await getMe('u')).toMatchObject({ email: user.email });
+  expect(find.mock.calls[0][0].select).not.toHaveProperty('passwordHash');
+});
+it.each([true, false])(
+  'handles Google login for existing account %s',
+  async (exists) => {
+    if (!exists) find.mockResolvedValueOnce(null);
+    vi.mocked(axios.get).mockResolvedValueOnce({
+      data: { email: user.email, email_verified: true, name: user.name },
+    });
+    expect((await googleOAuth({ accessToken: 'test' })).user.email).toBe(
+      user.email,
+    );
+    expect(db.user.create).toHaveBeenCalledTimes(exists ? 0 : 1);
+  },
+);
+it('rejects invalid Google tokens', async () => {
+  vi.mocked(axios.get).mockRejectedValueOnce({ response: { status: 401 } });
+  await expect(googleOAuth({ accessToken: 'invalid' })).rejects.toMatchObject({
+    statusCode: 401,
+  });
+});
+function github(verified = true) {
+  vi.mocked(axios.post).mockResolvedValueOnce({
+    data: { access_token: 'fake' },
+  });
+  vi.mocked(axios.get)
+    .mockResolvedValueOnce({ data: { login: 'tester' } })
+    .mockResolvedValueOnce({
+      data: [{ email: user.email, primary: true, verified }],
+    });
+  return githubOAuth('code');
+}
+it('creates a GitHub account for verified primary email', async () => {
+  find.mockResolvedValueOnce(null);
+  expect((await github()).user.email).toBe(user.email);
+  expect(db.user.create).toHaveBeenCalled();
+});
+it('rejects GitHub accounts without verified primary email', async () => {
+  await expect(github(false)).rejects.toMatchObject({ statusCode: 400 });
+});
+it('blocks inactive GitHub users', async () => {
+  find.mockResolvedValueOnce({ ...user, isActive: false });
+  await expect(github()).rejects.toMatchObject({ statusCode: 403 });
 });

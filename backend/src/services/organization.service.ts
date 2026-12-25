@@ -154,6 +154,7 @@ export async function deleteOrganization(
   const org = await prisma.organization.findUnique({ where: { id: orgId } });
   if (!org) throw ApiError.notFound('Organization');
 
+  if (org.ownerId !== actor.id || orgId !== actor.orgId) throw ApiError.forbidden('Only the owner can delete this organization');
   // Prisma cascades handle related data deletion
   await prisma.organization.delete({ where: { id: orgId } });
 }
