@@ -49,7 +49,9 @@ app.set('trust proxy', 1);
 // ── Global Middleware ──
 app.use(helmet());
 // Log preflight requests too: cors() answers OPTIONS requests before calling next().
-app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+// Keep verification tokens out of access logs, including the Referer.
+morgan.token('request-path', req => req.url?.split('?')[0]);
+app.use(morgan(':method :request-path :status :response-time ms'));
 const frontendOrigin = (() => {
   try {
     return process.env.FRONTEND_URL ? new URL(process.env.FRONTEND_URL).origin : undefined;
