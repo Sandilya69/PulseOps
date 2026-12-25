@@ -5,6 +5,7 @@
 // Proprietary and confidential - Do not copy or redistribute
 // ============================================
 
+import { randomUUID } from 'node:crypto';
 import jwt, { JwtPayload, SignOptions } from 'jsonwebtoken';
 
 const ACCESS_EXPIRY = process.env.JWT_ACCESS_EXPIRY || '15m';
@@ -49,6 +50,7 @@ export function generateTokens(payload: TokenPayload): {
 
   const refreshToken = jwt.sign(payload, refreshSecret, {
     ...signOptions,
+    jwtid: randomUUID(),
     expiresIn: REFRESH_EXPIRY as SignOptions['expiresIn'],
   });
 

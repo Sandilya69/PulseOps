@@ -13,7 +13,7 @@ describe('ticketNumber utils', () => {
   describe('generateTicketNumber', () => {
     it('should generate ticket number with sequential count', async () => {
       const { default: prisma } = await import('../lib/prisma');
-      prisma.supportTicket.count.mockResolvedValue(5);
+      vi.mocked(prisma.supportTicket.count).mockResolvedValue(5);
 
       const ticket = await generateTicketNumber('org-1');
 
@@ -22,7 +22,7 @@ describe('ticketNumber utils', () => {
 
     it('should generate TICKET-0001 for empty organization', async () => {
       const { default: prisma } = await import('../lib/prisma');
-      prisma.supportTicket.count.mockResolvedValue(0);
+      vi.mocked(prisma.supportTicket.count).mockResolvedValue(0);
 
       const ticket = await generateTicketNumber('org-1');
 
@@ -31,7 +31,7 @@ describe('ticketNumber utils', () => {
 
     it('should handle large numbers', async () => {
       const { default: prisma } = await import('../lib/prisma');
-      prisma.supportTicket.count.mockResolvedValue(9999);
+      vi.mocked(prisma.supportTicket.count).mockResolvedValue(9999);
 
       const ticket = await generateTicketNumber('org-1');
 
