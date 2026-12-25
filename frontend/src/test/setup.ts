@@ -107,7 +107,7 @@ vi.mock('lucide-react', () => {
     'MailKey2', 'MailShield2'
   ];
   
-  const icons: Record<string, any> = {};
+  const icons: Record<string, ReturnType<typeof createIcon>> = {};
   for (const name of iconNames) {
     icons[name] = createIcon(name);
   }
@@ -153,25 +153,3 @@ afterEach(() => {
 afterAll(() => {
   vi.restoreAllMocks();
 });
-
-// Extend Vitest matchers
-declare global {
-  namespace Vi {
-    interface Jest {
-      toBeInTheDocument(): void;
-      toHaveTextContent(text: string | RegExp): void;
-      toHaveAttribute(attr: string, value?: string): void;
-      toHaveClass(className: string): void;
-      toHaveStyle(style: Record<string, any>): void;
-      toBeVisible(): void;
-      toBeDisabled(): void;
-      toBeEnabled(): void;
-      toBeChecked(): void;
-      toHaveValue(value: string | string[] | number): void;
-      toHaveDisplayValue(value: string | RegExp | (string | RegExp)[]): void;
-      toBeRequired(): void;
-      toBeInvalid(): void;
-      toBeValid(): void;
-    }
-  }
-}

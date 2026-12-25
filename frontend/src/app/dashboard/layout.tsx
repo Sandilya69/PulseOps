@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { api } from "@/lib/axios";
+import { toast } from "sonner";
 import { useAuthStore } from "@/store/authStore";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -100,17 +102,25 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, organization, isAuthenticated, logout } = useAuthStore();
+  const { user, organization, isAuthenticated, login, logout } = useAuthStore();
   const router = useRouter();
   const pathname = usePathname();
+  const signingOut = useRef(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      router.push("/login");
-    }
-  }, [isAuthenticated, router]);
+    if (isAuthenticated || signingOut.current) return;
+    const controller = new AbortController();
+    api.get("/auth/me", { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) login(data.data, data.data.organization);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) router.replace("/login?redirect=" + encodeURIComponent(pathname));
+      });
+    return () => controller.abort();
+  }, [isAuthenticated, login, pathname, router]);
 
   if (!isAuthenticated || !user) return null;
 
@@ -236,9 +246,15 @@ export default function DashboardLayout({
                 <span>Notifications</span>
               </Link>
               <button
-                onClick={() => {
-                  logout();
-                  router.push("/login");
+                onClick={async () => {
+                  try {
+                    await api.post("/auth/logout");
+                    signingOut.current = true;
+                    router.replace("/login");
+                    logout();
+                  } catch {
+                    toast.error("Could not sign out. Please retry.");
+                  }
                 }}
                 className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-[#f87171] hover:text-red-400 hover:bg-[#f87171]/10 transition-colors w-full"
               >

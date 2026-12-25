@@ -61,9 +61,9 @@ router.post('/send-verification-email', authenticateToken, authController.sendVe
 router.get('/verify-email', validateQuery(z.object({ token: z.string().min(1) })), authController.verifyEmail);
 
 // POST /api/auth/forgot-password — Send password reset email
-router.post('/forgot-password', authLimiter, validate(z.object({ email: z.string().email() })), authController.forgotPassword);
+router.post('/forgot-password', authLimiter, validate(z.object({ email: signupSchema.shape.email })), authController.forgotPassword);
 
 // POST /api/auth/reset-password — Reset password using token
-router.post('/reset-password', authLimiter, validate(z.object({ token: z.string().min(1), password: z.string().min(8) })), authController.resetPassword);
+router.post('/reset-password', authLimiter, validate(z.object({ token: z.string().min(1), password: signupSchema.shape.password })), authController.resetPassword);
 
 export default router;

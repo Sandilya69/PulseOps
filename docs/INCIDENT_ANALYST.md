@@ -33,7 +33,7 @@ The demo starts an ephemeral Express listener, creates authenticated requests, r
 
 ## Verification and limits
 
-Both builds passed. All 35 frontend tests and six analyst unit tests passed. The full backend run had 65 passing and 87 failing tests. The same 87 failures occurred on the unchanged baseline, including outdated service mocks. Live Gemini credentials, production deployment and a scheduler-driven end-to-end outage were not tested.
+Both builds passed. All 35 frontend tests and all 171 backend tests passed, including six analyst tests. The revised service tests exercise current interfaces with mocked persistence and external providers. A separate local browser test checked report generation and persistence against PostgreSQL. Live Gemini requests and a scheduler-driven end-to-end outage remain untested.
 
 ## Portfolio evidence
 

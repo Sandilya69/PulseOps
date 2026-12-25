@@ -2,6 +2,7 @@
 // PulseOps CRM - Support Ticket Service
 // ============================================
 
+import { randomUUID } from 'node:crypto';
 import { TicketStatus, TicketPriority, TicketCategory } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { ApiError } from '../middleware/errorHandler.middleware';
@@ -16,9 +17,12 @@ export async function createTicket(
   userId: string,
   data: { title: string; description: string; category: TicketCategory; priority: TicketPriority; tags?: string[] }
 ) {
+  if (!await prisma.user.findFirst({ where: { id: userId, orgId }, select: { id: true } })) {
+    throw ApiError.notFound('User');
+  }
   const ticketNumber = await generateTicketNumber(orgId);
 
-  const ticket = await prisma.supportTicket.create({
+  const create = (ticketNumber: string) => prisma.supportTicket.create({
     data: {
       orgId,
       userId,
@@ -31,13 +35,19 @@ export async function createTicket(
     }
   });
 
+  // Each organization starts numbering at one but the column is globally unique.
+  const ticket = await create(ticketNumber).catch((error: unknown) => {
+    if ((error as { code?: string })?.code !== 'P2002') throw error;
+    return create('TICKET-' + randomUUID().replaceAll('-', '').slice(0, 13));
+  });
+
   await activityLogService.log({
     orgId,
     userId,
     action: 'ticket.created',
     resourceType: 'ticket',
     resourceId: ticket.id,
-    resourceName: ticketNumber
+    resourceName: ticket.ticketNumber
   });
 
   // Future: Trigger email notification to Support Team
@@ -118,11 +128,14 @@ export async function addMessage(
   ticketId: string,
   userId: string,
   message: string,
+  orgId: string,
+  canViewAll: boolean,
   isInternal: boolean = false
 ) {
-  const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId }});
+  const ticket = await prisma.supportTicket.findFirst({ where: { id: ticketId, orgId }});
   if (!ticket) throw ApiError.notFound('Ticket');
 
+  if (!canViewAll && (ticket.userId !== userId || isInternal)) throw ApiError.forbidden();
   const ticketMsg = await prisma.ticketMessage.create({
     data: {
       ticketId,
@@ -134,7 +147,7 @@ export async function addMessage(
 
   // Update ticket updatedAt timestamp
   await prisma.supportTicket.update({
-    where: { id: ticketId },
+    where: { id: ticketId, orgId },
     data: { updatedAt: new Date() }
   });
 
@@ -144,9 +157,13 @@ export async function addMessage(
 /**
  * Alter ticket status
  */
-export async function updateTicketStatus(ticketId: string, status: TicketStatus, userId: string) {
+export async function updateTicketStatus(ticketId: string, status: TicketStatus, userId: string, orgId: string) {
+  if (!Object.values(TicketStatus).includes(status)) throw ApiError.badRequest('Invalid ticket status');
+  if (!await prisma.supportTicket.findFirst({ where: { id: ticketId, orgId }, select: { id: true } })) {
+    throw ApiError.notFound('Ticket');
+  }
   const ticket = await prisma.supportTicket.update({
-    where: { id: ticketId },
+    where: { id: ticketId, orgId },
     data: { 
       status, 
       resolvedAt: status === 'resolved' ? new Date() : null,

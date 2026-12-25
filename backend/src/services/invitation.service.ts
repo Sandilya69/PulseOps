@@ -46,6 +46,7 @@ export async function sendInvitation(
   // Verify Organization Name
   const org = await prisma.organization.findUnique({ where: { id: orgId } });
 
+  if (!org) throw ApiError.notFound('Organization');
   const invitation = await prisma.invitation.create({
     data: {
       orgId,

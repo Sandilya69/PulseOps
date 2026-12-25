@@ -52,7 +52,7 @@ export async function getTicketDetails(req: Request, res: Response, next: NextFu
 
 export async function addMessage(req: Request, res: Response, next: NextFunction) {
   try {
-    const msg = await ticketService.addMessage(getParam(req, 'id'), req.user!.id, req.body.message, req.body.isInternal);
+    const msg = await ticketService.addMessage(getParam(req, 'id'), req.user!.id, req.body.message, getParam(req, 'orgId'), hasPermission(req.user!.role, 'ticket.view_all'), req.body.isInternal);
     res.status(201).json({ success: true, data: msg });
   } catch (err) {
     next(err);
@@ -61,7 +61,7 @@ export async function addMessage(req: Request, res: Response, next: NextFunction
 
 export async function updateStatus(req: Request, res: Response, next: NextFunction) {
   try {
-    const ticket = await ticketService.updateTicketStatus(getParam(req, 'id'), req.body.status, req.user!.id);
+    const ticket = await ticketService.updateTicketStatus(getParam(req, 'id'), req.body.status, req.user!.id, getParam(req, 'orgId'));
     res.json({ success: true, data: ticket });
   } catch (err) {
     next(err);

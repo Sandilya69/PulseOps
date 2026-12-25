@@ -1,12 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { hashPassword, comparePassword } from './hash';
-
-vi.mock('bcryptjs', () => ({
-  default: {
-    hash: vi.fn(async (password: string) => `hashed_${password}`),
-    compare: vi.fn(async (password: string, hash: string) => hash === `hashed_${password}`),
-  },
-}));
 
 describe('Password Hashing', () => {
   describe('hashPassword', () => {
@@ -47,7 +40,7 @@ describe('Password Hashing', () => {
   describe('comparePassword', () => {
     it('should return true for correct password', async () => {
       const password = 'TestPassword123!';
-      const hash = `hashed_${password}`;
+      const hash = await hashPassword(password);
 
       const result = await comparePassword(password, hash);
 
@@ -57,7 +50,7 @@ describe('Password Hashing', () => {
     it('should return false for incorrect password', async () => {
       const password = 'TestPassword123!';
       const wrongPassword = 'WrongPassword123!';
-      const hash = `hashed_${password}`;
+      const hash = await hashPassword(password);
 
       const result = await comparePassword(wrongPassword, hash);
 
@@ -66,7 +59,7 @@ describe('Password Hashing', () => {
 
     it('should return false for empty password', async () => {
       const password = 'TestPassword123!';
-      const hash = `hashed_${password}`;
+      const hash = await hashPassword(password);
 
       const result = await comparePassword('', hash);
 
@@ -75,7 +68,7 @@ describe('Password Hashing', () => {
 
     it('should be case sensitive', async () => {
       const password = 'TestPassword123!';
-      const hash = `hashed_${password}`;
+      const hash = await hashPassword(password);
 
       const result = await comparePassword(password.toLowerCase(), hash);
 

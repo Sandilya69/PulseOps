@@ -189,8 +189,8 @@ export default function TicketsPage() {
 
   const handleViewTicket = async (ticketNumber: string) => {
     try {
-      const res = await api.get<Ticket>(`/organizations/${organization?.id}/tickets/${ticketNumber}`);
-      setSelectedTicket(res.data);
+      const res = await api.get<{ data: Ticket }>(`/organizations/${organization?.id}/tickets/${ticketNumber}`);
+      setSelectedTicket(res.data.data);
     } catch (error) {
       console.error("Failed to fetch ticket:", error);
       alert("Failed to load ticket details.");
@@ -208,8 +208,8 @@ export default function TicketsPage() {
       );
       setNewMessage("");
       // Refresh ticket
-      const res = await api.get<Ticket>(`/organizations/${organization?.id}/tickets/${selectedTicket.ticketNumber}`);
-      setSelectedTicket(res.data);
+      const res = await api.get<{ data: Ticket }>(`/organizations/${organization?.id}/tickets/${selectedTicket.ticketNumber}`);
+      setSelectedTicket(res.data.data);
     } catch (error) {
       console.error("Failed to send message:", error);
       alert("Failed to send message. Please try again.");
@@ -225,8 +225,8 @@ export default function TicketsPage() {
         `/organizations/${organization?.id}/tickets/${selectedTicket.id}/status`,
         { status: newStatus }
       );
-      const res = await api.get<Ticket>(`/organizations/${organization?.id}/tickets/${selectedTicket.ticketNumber}`);
-      setSelectedTicket(res.data);
+      const res = await api.get<{ data: Ticket }>(`/organizations/${organization?.id}/tickets/${selectedTicket.ticketNumber}`);
+      setSelectedTicket(res.data.data);
       fetchTickets();
     } catch (error) {
       console.error("Failed to update status:", error);

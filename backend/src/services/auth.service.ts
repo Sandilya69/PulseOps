@@ -314,10 +314,11 @@ export async function refreshToken(refreshToken: string) {
 
   await prisma.$transaction(async (tx) => {
     // Revoke the old refresh token
-    await tx.refreshToken.update({
-      where: { tokenHash },
+    const revoked = await tx.refreshToken.updateMany({
+      where: { tokenHash, userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } },
       data: { revokedAt: new Date() },
     });
+    if (revoked.count !== 1) throw ApiError.unauthorized('Refresh token is no longer active');
     // Store the new refresh token hash
     await storeRefreshToken(tx, user.id, tokens.refreshToken, REFRESH_EXPIRY_MS);
   });
@@ -616,6 +617,7 @@ export async function githubOAuth(code: string, requestedRedirectUri?: string) {
     user = result.user;
   }
 
+  if (!user.isActive) throw ApiError.forbidden('Account is deactivated. Contact your admin.');
   const tokens = generateTokens({ userId: user.id, orgId: user.orgId, role: user.role, tokenVersion: user.tokenVersion });
 
   // Store refresh token hash (7-day expiry), revoking any existing active tokens
@@ -696,7 +698,7 @@ export async function verifyEmail(token: string) {
   // Mark token as used and mark user's email as verified
   await prisma.$transaction([
     prisma.verificationToken.update({
-      where: { token },
+      where: { token, usedAt: null, expiresAt: { gt: new Date() } },
       data: { usedAt: new Date() },
     }),
     prisma.user.update({
@@ -775,7 +777,7 @@ export async function resetPassword(token: string, newPassword: string) {
       data: { passwordHash: hashedPassword, tokenVersion: { increment: 1 } },
     }),
     prisma.passwordResetToken.update({
-      where: { token },
+      where: { token, usedAt: null, expiresAt: { gt: new Date() } },
       data: { usedAt: new Date() },
     }),
     // Revoke all refresh tokens to force re-login
