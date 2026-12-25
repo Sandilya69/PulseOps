@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, Home, RotateCcw } from 'lucide-react';
 
@@ -15,16 +15,14 @@ const errorCopy: Record<number, { title: string; description: string }> = {
   503: { title: 'Service temporarily unavailable', description: 'Please try again in a little while.' },
 };
 
+const subscribe = () => () => {};
+
 export default function ErrorPage() {
   const router = useRouter();
-  const [status, setStatus] = useState(400);
-  const [canGoBack, setCanGoBack] = useState(false);
-
-  useEffect(() => {
-    const value = Number(new URLSearchParams(window.location.search).get('status'));
-    if (Number.isInteger(value) && value >= 400 && value <= 599) setStatus(value);
-    setCanGoBack(window.history.length > 1 && document.referrer.startsWith(window.location.origin));
-  }, []);
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  const value = mounted ? Number(new URLSearchParams(window.location.search).get('status')) : 400;
+  const status = Number.isInteger(value) && value >= 400 && value <= 599 ? value : 400;
+  const canGoBack = mounted && window.history.length > 1 && document.referrer.startsWith(window.location.origin + '/');
 
   const copy = errorCopy[status] ?? {
     title: status >= 500 ? 'Server error' : 'Request error',
