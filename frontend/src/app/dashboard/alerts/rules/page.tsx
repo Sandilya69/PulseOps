@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
+import { isAxiosError } from "axios";
 import { api } from "@/lib/axios";
 import {
   Plus,
@@ -237,9 +238,9 @@ export default function AlertRulesPage() {
       setEditingRule(null);
       resetForm();
       fetchRules();
-    } catch (error: any) {
+    } catch (error) {
       console.error("Failed to save alert rule:", error);
-      toast.error(error.response?.data?.message || "Failed to save alert rule");
+      toast.error((isAxiosError(error) && error.response?.data?.message) || "Failed to save alert rule");
     } finally {
       setSubmitting(false);
     }
