@@ -5,7 +5,7 @@ import axios from 'axios';
 
 const apiBaseURL = process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'development' ? 'http://localhost:5000/api' : '/api');
-  console.log("API BASE URL:", apiBaseURL);
+
 // Create a globally configured Axios instance
 // Tokens are stored in httpOnly cookies (set by backend on login/refresh).
 // The browser sends them automatically with every request — no manual header needed.
@@ -43,7 +43,7 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    const authEndpoint = /\/auth\/(?:login|signup|google|github)(?:\?|$)/.test(
+    const authEndpoint = /\/auth\/(?:login|signup|google|github|forgot-password|reset-password|verify-email)(?:\?|$)/.test(
       originalRequest?.url || ''
     );
 
@@ -86,7 +86,7 @@ api.interceptors.response.use(
           // Tokens are in httpOnly cookies (cleared by backend on logout),
           // but we also clear local client-side auth state
           if (!window.location.pathname.startsWith('/login')) {
-            window.location.href = '/login';
+            window.location.replace('/login?redirect=' + encodeURIComponent(window.location.pathname + window.location.search));
           }
         }
         return Promise.reject(refreshError);
@@ -103,6 +103,7 @@ api.interceptors.response.use(
       typeof status === 'number' &&
       status >= 400 &&
       !authEndpoint &&
+      !originalRequest?.url?.endsWith("/analysis") &&
       !window.location.pathname.startsWith('/error')
     ) {
       window.location.assign(`/error?status=${status}`);
