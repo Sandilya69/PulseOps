@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
+import { isAxiosError } from "axios";
 import { api } from "@/lib/axios";
 import {
   Plus,
@@ -261,9 +262,9 @@ export default function OnCallSchedulesPage() {
       setEditingSchedule(null);
       resetForm();
       fetchSchedules();
-    } catch (error: any) {
+    } catch (error) {
       console.error("Failed to save schedule:", error);
-      toast.error(error.response?.data?.message || "Failed to save schedule");
+      toast.error((isAxiosError(error) && error.response?.data?.message) || "Failed to save schedule");
     } finally {
       setSubmitting(false);
     }
